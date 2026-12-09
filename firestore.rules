@@ -1,0 +1,51 @@
+rules_version = '2';
+// Quy tắc bảo mật cho đánh giá & mức đông (chức năng ③).
+// Triển khai: firebase deploy --only firestore
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+
+    // Đánh giá: id = uid_placeId_YYYYMMDD → mỗi người 1 đánh giá / địa điểm / ngày.
+    match /reviews/{id} {
+      allow read: if true;
+      allow create: if signedIn()
+        && id == request.auth.uid + '_' + request.resource.data.placeId + '_' + request.resource.data.day
+        && request.resource.data.keys().hasOnly(['placeId', 'rating', 'tags', 'comment', 'crowd', 'photoUrl', 'uid', 'day', 'flags', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.placeId is string && request.resource.data.placeId.size() <= 40
+        && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.tags is list && request.resource.data.tags.size() <= 6
+        && request.resource.data.comment is string && request.resource.data.comment.size() <= 300
+        && (request.resource.data.crowd == null || request.resource.data.crowd in [1, 2, 3])
+        && (request.resource.data.photoUrl == null
+            || (request.resource.data.photoUrl is string && request.resource.data.photoUrl.matches('https://firebasestorage[.]googleapis[.]com/.*')))
+        && request.resource.data.day is string && request.resource.data.day.matches('[0-9]{8}')
+        && request.resource.data.flags == []
+        && request.resource.data.createdAt == request.time;
+      // Chỉ được thêm chính mình vào danh sách báo cáo (flags), mỗi người 1 lần.
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flags'])
+        && !(request.auth.uid in resource.data.flags)
+        && request.resource.data.flags.size() == resource.data.flags.size() + 1
+        && request.resource.data.flags.hasAll(resource.data.flags)
+        && request.auth.uid in request.resource.data.flags;
+      allow delete: if false;
+    }
+
+    // Báo mức đông: id = uid_placeId_slot (slot 15 phút) → mỗi người 1 lần / địa điểm / 15 phút.
+    match /crowdReports/{id} {
+      allow read: if true;
+      allow create: if signedIn()
+        && id == request.auth.uid + '_' + request.resource.data.placeId + '_' + string(request.resource.data.slot)
+        && request.resource.data.keys().hasOnly(['placeId', 'level', 'uid', 'slot', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.placeId is string && request.resource.data.placeId.size() <= 40
+        && request.resource.data.level in [1, 2, 3]
+        && request.resource.data.slot is int
+        && request.resource.data.slot >= int(request.time.toMillis() / 900000) - 1
+        && request.resource.data.slot <= int(request.time.toMillis() / 900000) + 1
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

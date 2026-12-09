@@ -54,7 +54,7 @@
       this._bind();
       this.last = now();
       this._loop = this._loop.bind(this);
-      requestAnimationFrame(this._loop);
+      this._running = false;
       this.setEnabled(this.enabled);
     }
 
@@ -106,6 +106,11 @@
     setEnabled(on) {
       this.enabled = !!on;
       this.root.classList.toggle('is-off', !this.enabled);
+      if (this.enabled && !this._running) {       // tắt thì dừng hẳn vòng lặp vẽ để đỡ tốn pin
+        this._running = true;
+        this.last = now();
+        requestAnimationFrame(this._loop);
+      }
       if (!this.enabled) {
         this.releaseNodes(true);
         for (const c of this.cursors) {
@@ -524,11 +529,11 @@
 
     /* ── vòng lặp vật lý (lò xo) ──────────────────────── */
     _loop() {
+      if (!this.enabled) { this._running = false; return; }
       requestAnimationFrame(this._loop);
       const t = now();
       const dt = Math.min(0.034, (t - this.last) / 1000);
       this.last = t;
-      if (!this.enabled) return;
       this.phase += dt * 0.85;
       // đọc layout trước (đo các phần đang dựng), ghi style sau — tránh layout thrashing
       for (const c of this.cursors) {

@@ -4,12 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Nghỉ đâu Bách Khoa</title>
-  <meta name="description" content="Tìm chỗ nghỉ ngơi trong giờ trống quanh Đại học Bách khoa Hà Nội, theo thời gian rảnh và nhu cầu.">
+  <meta name="description" content="Rảnh giữa hai ca học? Chọn thời gian trống và nhu cầu, xem ngay chỗ nghỉ đã kiểm tra quanh Đại học Bách khoa Hà Nội, kèm đường đi trong trường.">
   <meta name="theme-color" content="#c8102e">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23c8102e'/%3E%3Cpath d='M22.5 18.6A7.5 7.5 0 1 1 13.4 9.5a5.8 5.8 0 0 0 9.1 9.1z' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
+  <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin>
+  <!-- font tải không chặn hiển thị: chưa tải xong thì dùng font hệ thống -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="css/style.css">
@@ -26,7 +28,7 @@
       <div class="logo" aria-hidden="true"><i data-icon="moon"></i></div>
       <div class="brand">
         <h1>Nghỉ đâu Bách Khoa?</h1>
-        <p id="brandSub">Chỗ nghỉ trong giờ trống · bán kính 2 km</p>
+        <p id="brandSub">Rảnh giữa hai ca? Tìm ngay chỗ nghỉ quanh Bách Khoa, kèm đường đi.</p>
       </div>
       <button class="icon-btn ghost" id="btnMin" type="button" aria-label="Thu gọn bảng" title="Thu gọn thành nút"><i data-icon="collapse"></i></button>
     </header>
@@ -60,7 +62,7 @@
           <div class="needs scroll-x" id="needs" role="group" aria-label="Nhu cầu"></div>
         </div>
 
-        <!-- Vị trí hiện tại + KTX -->
+        <!-- Vị trí hiện tại + lớp tiếp theo + KTX -->
         <div class="field is-unbuilt" id="fWhere" data-build="Vị trí">
           <div class="field-head">
             <span class="field-label"><i data-icon="pin"></i>Bạn đang ở đâu?</span>
@@ -72,6 +74,20 @@
             </div>
             <button class="icon-btn" id="btnPick" type="button" aria-label="Chọn vị trí trên bản đồ" title="Chạm bản đồ để chọn"><i data-icon="tap"></i></button>
           </div>
+
+          <div class="next-box">
+            <span class="field-label sm"><i data-icon="flag"></i>Tiết sau học ở đâu?</span>
+            <div class="where-row">
+              <div class="select">
+                <select id="next" aria-label="Tòa học tiết sau"></select>
+                <i data-icon="chev"></i>
+              </div>
+              <input id="room" class="room" type="text" inputmode="text" maxlength="16" autocomplete="off"
+                     placeholder="Phòng, vd D9-301" aria-label="Phòng học tiết sau (không bắt buộc)">
+            </div>
+            <small class="hint" id="nextHint">Tính cả đường về lớp tiếp theo, không chỉ quay lại chỗ cũ.</small>
+          </div>
+
           <label class="switch-row" for="ktx">
             <span class="switch-txt"><b>Mình đang ở ký túc xá</b><small>Thêm lựa chọn về phòng KTX nghỉ</small></span>
             <input type="checkbox" id="ktx" role="switch">
@@ -89,10 +105,22 @@
             <h2 id="resTitle">Đang tìm…</h2>
             <span class="res-sub" id="resSub"></span>
           </div>
-          <label class="searchbox">
-            <i data-icon="search"></i>
-            <input id="q" type="search" placeholder="Lọc theo tên: D3, cà phê, hồ…" autocomplete="off" aria-label="Lọc kết quả theo tên">
-          </label>
+          <div class="chips scroll-x filters" id="filters" role="group" aria-label="Lọc nhanh"></div>
+          <div class="search-row">
+            <label class="searchbox">
+              <i data-icon="search"></i>
+              <input id="q" type="search" placeholder="Tìm tên: D3, cà phê, hồ…" autocomplete="off" aria-label="Lọc kết quả theo tên">
+            </label>
+            <div class="select sort">
+              <select id="sort" aria-label="Sắp xếp kết quả">
+                <option value="best">Phù hợp nhất</option>
+                <option value="near">Gần nhất</option>
+                <option value="rating">Đánh giá cao</option>
+                <option value="calm">Vắng nhất</option>
+              </select>
+              <i data-icon="chev"></i>
+            </div>
+          </div>
           <div id="advice"></div>
           <ul class="list" id="list"></ul>
         </div>
@@ -111,7 +139,7 @@
     <div class="ctrl-group">
       <button class="ctrl" id="cHome" type="button" aria-label="Về khuôn viên Bách Khoa" title="Về khuôn viên"><i data-icon="home"></i></button>
       <button class="ctrl" id="cMe" type="button" aria-label="Về vị trí của bạn" title="Vị trí của bạn"><i data-icon="locate"></i></button>
-      <button class="ctrl is-on" id="cSwarm" type="button" aria-pressed="true" aria-label="Bật/tắt hiệu ứng Swarm" title="Hiệu ứng Swarm"><i data-icon="sparkle"></i></button>
+      <button class="ctrl" id="cSwarm" type="button" aria-pressed="false" aria-label="Bật/tắt hiệu ứng Swarm" title="Hiệu ứng Swarm"><i data-icon="sparkle"></i></button>
     </div>
   </div>
 
@@ -131,16 +159,32 @@
     <button type="button" id="pickCancel">Hủy</button>
   </div>
 
+  <!-- Hỏi mức đông khi đã tới nơi -->
+  <div class="ask" id="ask" hidden role="dialog" aria-label="Báo mức đông"></div>
+
+  <div class="offline" id="offline" hidden><i data-icon="wifiOff"></i>Đang ngoại tuyến — vẫn xem được danh sách, chi tiết và đường đi trong trường.</div>
+
+  <!-- Hộp nổi: viết đánh giá / xem ảnh -->
+  <div class="modal" id="modal" hidden>
+    <div class="modal-bg" data-act="close"></div>
+    <div class="modal-card" id="modalCard" role="dialog" aria-modal="true"></div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div id="swarm" aria-hidden="true"></div>
 
   <noscript><div class="noscript">Trang cần bật JavaScript để hiển thị bản đồ.</div></noscript>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="js/icons.js"></script>
-  <script src="js/data.js"></script>
-  <script src="js/swarm.js"></script>
-  <script src="js/app.js"></script>
+  <script defer src="js/icons.js"></script>
+  <script defer src="js/data.js"></script>
+  <script defer src="js/survey.js"></script>
+  <script defer src="js/spots.js"></script>
+  <script defer src="js/router.js"></script>
+  <script defer src="js/firebase-config.js"></script>
+  <script defer src="js/reviews.js"></script>
+  <script defer src="js/swarm.js"></script>
+  <script defer src="js/app.js"></script>
 </body>
 </html>

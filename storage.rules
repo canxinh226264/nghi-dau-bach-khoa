@@ -1,0 +1,15 @@
+rules_version = '2';
+// Ảnh đánh giá: reviews/{placeId}/{uid}_{placeId}_{YYYYMMDD}.jpg — chỉ tạo mới, < 2 MB, phải là ảnh.
+// Triển khai: firebase deploy --only storage
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /reviews/{placeId}/{file} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && file.matches(request.auth.uid + '_.*[.]jpg')
+        && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow update, delete: if false;
+    }
+  }
+}

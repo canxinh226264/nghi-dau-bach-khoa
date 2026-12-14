@@ -1,28 +1,42 @@
 rules_version = '2';
-// Quy tắc bảo mật cho đánh giá & mức đông (chức năng ③).
+// Quy tắc bảo mật cho đánh giá & mức đông (chức năng ③ - Task B1 & B3).
+// Kiểm tra giới hạn tần suất hoàn toàn bằng request.time trên máy chủ (chống lệch giờ / lách luật phía client).
 // Triển khai: firebase deploy --only firestore
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
 
-    // Đánh giá: id = uid_placeId_YYYYMMDD → mỗi người 1 đánh giá / địa điểm / ngày.
+    // Ngày hiện tại theo giờ Việt Nam (UTC+7) tính từ request.time → chuỗi YYYYMMDD.
+    function pad2(n) { return n < 10 ? '0' + string(n) : string(n); }
+    function vnDay(t) {
+      let vn = t + duration.value(7, 'h');
+      return string(vn.year()) + pad2(vn.month()) + pad2(vn.day());
+    }
+    // Khung 15 phút tính từ request.time trên server.
+    function crowdSlot(t) {
+      return int(t.toMillis() / 900000);
+    }
+
+    // Đánh giá: id = uid_placeId_YYYYMMDD → mỗi uid tối đa 1 đánh giá / địa điểm / ngày (kiểm tra bằng request.time).
     match /reviews/{id} {
       allow read: if true;
       allow create: if signedIn()
-        && id == request.auth.uid + '_' + request.resource.data.placeId + '_' + request.resource.data.day
-        && request.resource.data.keys().hasOnly(['placeId', 'rating', 'tags', 'comment', 'crowd', 'photoUrl', 'uid', 'day', 'flags', 'createdAt'])
+        && request.resource.data.day == vnDay(request.time)
+        && id == request.auth.uid + '_' + request.resource.data.placeId + '_' + vnDay(request.time)
+        && request.resource.data.keys().hasOnly(['placeId', 'rating', 'tags', 'comment', 'crowd', 'photoUrl', 'author', 'uid', 'day', 'flags', 'createdAt'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.placeId is string && request.resource.data.placeId.size() <= 40
+        && request.resource.data.placeId is string && request.resource.data.placeId.size() > 0 && request.resource.data.placeId.size() <= 40
         && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
         && request.resource.data.tags is list && request.resource.data.tags.size() <= 6
         && request.resource.data.comment is string && request.resource.data.comment.size() <= 300
         && (request.resource.data.crowd == null || request.resource.data.crowd in [1, 2, 3])
+        && (!('author' in request.resource.data) || request.resource.data.author == null
+            || (request.resource.data.author is string && request.resource.data.author.size() <= 40))
         && (request.resource.data.photoUrl == null
             || (request.resource.data.photoUrl is string && request.resource.data.photoUrl.matches('https://firebasestorage[.]googleapis[.]com/.*')))
-        && request.resource.data.day is string && request.resource.data.day.matches('[0-9]{8}')
         && request.resource.data.flags == []
         && request.resource.data.createdAt == request.time;
-      // Chỉ được thêm chính mình vào danh sách báo cáo (flags), mỗi người 1 lần.
+      // Chỉ được thêm chính mình vào danh sách báo cáo (flags), mỗi uid tối đa 1 lần cho 1 review.
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flags'])
         && !(request.auth.uid in resource.data.flags)
@@ -32,18 +46,16 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Báo mức đông: id = uid_placeId_slot (slot 15 phút) → mỗi người 1 lần / địa điểm / 15 phút.
+    // Báo mức đông: id = uid_placeId_slot → mỗi uid tối đa 1 báo cáo / địa điểm / 15 phút (kiểm tra bằng request.time).
     match /crowdReports/{id} {
       allow read: if true;
       allow create: if signedIn()
-        && id == request.auth.uid + '_' + request.resource.data.placeId + '_' + string(request.resource.data.slot)
+        && request.resource.data.slot == crowdSlot(request.time)
+        && id == request.auth.uid + '_' + request.resource.data.placeId + '_' + string(crowdSlot(request.time))
         && request.resource.data.keys().hasOnly(['placeId', 'level', 'uid', 'slot', 'createdAt'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.placeId is string && request.resource.data.placeId.size() <= 40
+        && request.resource.data.placeId is string && request.resource.data.placeId.size() > 0 && request.resource.data.placeId.size() <= 40
         && request.resource.data.level in [1, 2, 3]
-        && request.resource.data.slot is int
-        && request.resource.data.slot >= int(request.time.toMillis() / 900000) - 1
-        && request.resource.data.slot <= int(request.time.toMillis() / 900000) + 1
         && request.resource.data.createdAt == request.time;
       allow update, delete: if false;
     }

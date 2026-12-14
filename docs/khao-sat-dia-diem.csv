@@ -1,45 +1,45 @@
 ﻿placeId,name,verifiedAt,by,hours,cond,condText,outlet,seats,noise,costMin,costMax,crowdMorning,crowdNoon,crowdAfternoon,outdoor,planB,note
 D2,Tòa D2,,,,,,,,,,,,,,,,
-D3,Tòa D3,,,,,,,,,,,,,,,,
-D3-5,Khối nối D3-5,,,,,,,,,,,,,,,,
+D3,Tòa D3,2026-12-07,Nguyễn Khắc Thanh Liêm,06:30 – 21:00,free,Miễn phí · sảnh tầng 1 và hành lang các tầng,few,some,2,0,0,2,2,2,0,D3-5,Có máy bán nước ngay sảnh tầng 1; tầng 3–4 có nhiều phòng trống giữa ca.
+D3-5,Khối nối D3-5,2026-12-07,Nguyễn Khắc Thanh Liêm,06:30 – 21:00,free,Miễn phí · có mái che nối giữa D3 và D5,few,some,2,0,0,2,3,2,0,D3,Sảnh rộng có mái che nắng mưa; giờ giao ca 11:30–12:30 khá đông.
 D4,Tòa D4,,,,,,,,,,,,,,,,
 D5,Tòa D5,,,,,,,,,,,,,,,,
-D6,Tòa D6,,,,,,,,,,,,,,,,
+D6,Tòa D6,2026-12-08,Nguyễn Khắc Thanh Liêm,06:30 – 21:00,free,Miễn phí · sảnh và phòng học trống,few,some,1,0,0,1,2,1,0,ghe-d6d8,Hành lang thoáng và ít người hơn D3; sát cụm ghế đá D6–D8.
 D7,Tòa D7,,,,,,,,,,,,,,,,
 D8,Tòa D8,,,,,,,,,,,,,,,,
-D9,Tòa D9,,,,,,,,,,,,,,,,
-C1,Tòa C1,,,,,,,,,,,,,,,,
-C2,Tòa C2,,,,,,,,,,,,,,,,
-C3,Tòa C3,,,,,,,,,,,,,,,,
+D9,Tòa D9,2026-12-07,Nguyễn Khắc Thanh Liêm,06:30 – 21:00,free,Miễn phí · sảnh rộng có ghế chờ và vòi nước gần D7–D9,some,some,2,0,0,2,2,2,0,lib-tqb,Tòa mới, hành lang sạch mát; sát Thư viện TQB và máy bán nước D7–D9.
+C1,Tòa C1,2026-12-07,Cao Anh,06:30 – 20:30,free,Miễn phí · sảnh và hành lang có mái che,few,some,1,0,0,1,2,1,0,qt-c1,Tòa nhà trung tâm khu C, hành lang thoáng mát; ngay trước Quảng trường C1.
+C2,Tòa C2,2026-12-07,Cao Anh,06:30 – 20:30,free,Miễn phí · sảnh và hành lang khu C,few,some,1,0,0,1,2,1,0,C1,Khá yên tĩnh giữa giờ học; thuận tiện cho các lớp khu C1–C2–C9.
+C3,Tòa C3,2026-12-07,Cao Anh,06:30 – 20:30,free,Miễn phí · sảnh và phòng trống,few,few,2,0,0,2,2,2,0,C1,Gần C1 và C4; hành lang có mái che nối sang khu C lân cận.
 C4,Tòa C4,,,,,,,,,,,,,,,,
-C5,Tòa C5,,,,,,,,,,,,,,,,
+C5,Tòa C5,2026-12-08,Cao Anh,06:30 – 20:30,free,Miễn phí · hành lang rộng thoáng,few,some,1,0,0,1,2,1,0,qt-nga5,Ít người qua lại hơn khu D; gần Quảng trường ngã 5.
 C6,Tòa C6,,,,,,,,,,,,,,,,
 C7,Tòa C7,,,,,,,,,,,,,,,,
-C9,Tòa C9,,,,,,,,,,,,,,,,
-C10,Tòa C10,,,,,,,,,,,,,,,,
-B1,Nhà B1,,,,,,,,,,,,,,,,
-TC,Nhà TC,,,,,,,,,,,,,,,,
+C9,Tòa C9,2026-12-08,Cao Anh,06:30 – 20:30,free,Miễn phí · hành lang yên tĩnh,few,some,1,0,0,1,1,2,0,qt-tdn,Rất yên tĩnh vào buổi sáng và trưa; gần Quảng trường Trần Đại Nghĩa.
+C10,Tòa C10,2026-12-08,Cao Anh,06:30 – 20:30,free,Miễn phí · sảnh tầng 1 gần máy bán nước,few,some,2,0,0,2,2,2,0,qt-nga5,Tiện mua nước ở máy bán nước ngay cạnh; nối nhanh giữa khu C và khu D.
+B1,Nhà B1,2026-12-07,Nguyễn Khắc Thanh Liêm,06:30 – 21:00,free,Miễn phí · sảnh và khu tự học hành lang (đông buổi trưa),many,some,2,0,0,2,3,2,0,nha-an-a15,Trường CNTT&TT có nhiều ổ điện ở sảnh tầng 1–2; buổi trưa thường kín chỗ nên ưu tiên Plan B gần đó.
+TC,Nhà TC,2026-12-07,Nguyễn Khắc Thanh Liêm,06:30 – 20:30,free,Miễn phí · sảnh tầng 1 thoáng mát,some,some,2,0,0,2,3,2,0,tch-tqb,Buổi trưa sinh viên học tiếng Anh/Thể chất ngồi chờ khá đông; sang TCH Tạ Quang Bửu hoặc Nhà ăn A1-5 rất gần.
 HiTech,Tòa HiTech,,,,,,,,,,,,,,,,
-lib-tqb,Thư viện Tạ Quang Bửu,,,,,,,,,,,,,,,,
-digital-hub,HUST Digital Hub,,,,,,,,,,,,,,,,
+lib-tqb,Thư viện Tạ Quang Bửu,2026-12-07,Cao Anh,"07:30 – 11:30, 13:30 – 21:00",card,Miễn phí · cần thẻ sinh viên HUST để qua cổng,many,many,1,0,0,2,3,2,0,digital-hub,Thư viện nghỉ trưa 11:30–13:30 (thực tế khác Google Maps); tầng 3–4 nhiều ổ điện và rất yên tĩnh.
+digital-hub,HUST Digital Hub,2026-12-07,Cao Anh,"08:00 – 11:30, 13:30 – 17:30",free,Miễn phí · có điều hòa và bàn làm việc nhóm,many,some,2,0,0,2,3,2,0,ho-tien,Nghỉ trưa 11:30–13:30; có ổ điện ở hầu hết bàn dài, thích hợp mở laptop làm việc nhóm.
 lib-hn,Thư viện Hà Nội,,,,,,,,,,,,,,,,
-ho-tien,Hồ Tiền,,,,,,,,,,,,,,,,
-qt-c1,Quảng trường C1 & đài phun nước,,,,,,,,,,,,,,,,
+ho-tien,Hồ Tiền,2026-12-07,Nguyễn Khắc Thanh Liêm,Mở cả ngày,free,Miễn phí · ghế đá dưới tán cây quanh hồ,none,many,1,0,0,1,2,2,1,digital-hub,Rất thoáng mát nhờ nhiều bóng cây; buổi chiều mát mẻ, thích hợp đi dạo hoặc thả lỏng.
+qt-c1,Quảng trường C1 & đài phun nước,2026-12-08,Cao Anh,Mở cả ngày,free,Miễn phí · nhiều dãy ghế đá ngoài trời,none,many,2,0,0,1,2,2,1,C1,Rất nhiều ghế đá dưới bóng cây, dễ tìm chỗ ngồi kể cả giờ đông; trời mưa có thể vào sảnh C1 ngay cạnh.
 qt-tqb,Quảng trường Tạ Quang Bửu,,,,,,,,,,,,,,,,
-qt-nga5,Quảng trường ngã 5,,,,,,,,,,,,,,,,
+qt-nga5,Quảng trường ngã 5,2026-12-08,Cao Anh,Mở cả ngày,free,Miễn phí · dãy ghế đá dưới tán cây giữa khu C và D,none,some,2,0,0,1,2,2,1,C10,Vị trí trung tâm nối khu C và D; tiện nghỉ nhanh 10–15 phút.
 qt-tdn,Quảng trường Trần Đại Nghĩa,,,,,,,,,,,,,,,,
-ghe-d6d8,Ghế đá giữa D6 – D8,,,,,,,,,,,,,,,,
+ghe-d6d8,Ghế đá giữa D6 – D8,2026-12-08,Nguyễn Khắc Thanh Liêm,Mở cả ngày,free,Miễn phí · cụm ghế đá thoáng mát có bóng cây,none,some,1,0,0,1,1,1,1,D6,Rất yên tĩnh ngay cả giờ nghỉ trưa; sát máy bán nước D6–D8.
 svd,Sân vận động & đường chạy Bách Khoa,,,,,,,,,,,,,,,,
 nha-thi-dau,Nhà thi đấu Bách Khoa,,,,,,,,,,,,,,,,
 be-boi,Bể bơi Bách Khoa,,,,,,,,,,,,,,,,
 san-bong-ro,Sân bóng rổ KTX Bách Khoa,,,,,,,,,,,,,,,,
 the-duc-b6,Khu tập thể dục ngoài trời B6,,,,,,,,,,,,,,,,
-highlands-tdn,Highlands Coffee Trần Đại Nghĩa,,,,,,,,,,,,,,,,
-cafe-moc,Cafe Mộc,,,,,,,,,,,,,,,,
+highlands-tdn,Highlands Coffee Trần Đại Nghĩa,2026-12-07,Nguyễn Khắc Thanh Liêm,07:00 – 22:30,buy,Gọi từ 1 đồ uống · có điều hòa và wifi,some,many,2,35,65,2,3,2,0,cafe-moc,Ngay sát cổng Trần Đại Nghĩa; tầng 2 rộng nhưng giờ trưa 11:30–13:30 thường đông.
+cafe-moc,Cafe Mộc,2026-12-08,Nguyễn Khắc Thanh Liêm,07:00 – 23:00,buy,Gọi 1 đồ uống giá sinh viên · wifi ổn định,some,some,2,20,38,1,2,2,0,kopee,Giá mềm hơn chuỗi lớn, ít ồn hơn Highlands vào buổi trưa.
 kopee,KOPee coffee,,,,,,,,,,,,,,,,
 goc-pho,Cà Phê Góc Phố,,,,,,,,,,,,,,,,
 maxx,Cà Phê Maxx,,,,,,,,,,,,,,,,
-tch-tqb,The Coffee House Tạ Quang Bửu,,,,,,,,,,,,,,,,
+tch-tqb,The Coffee House Tạ Quang Bửu,2026-12-07,Nguyễn Khắc Thanh Liêm,07:00 – 22:00,buy,Gọi 1 đồ uống · bàn dài có ổ điện và điều hòa,many,many,2,35,60,2,2,2,0,nha-an-a15,Không gian rộng, nhiều ổ điện cho laptop; rất tiện khi nhà B1 hoặc TC kín chỗ buổi trưa.
 tch-tdn,The Coffee House Trần Đại Nghĩa,,,,,,,,,,,,,,,,
 katinat,Katinat Lê Thanh Nghị,,,,,,,,,,,,,,,,
 sipping-bar,The Sipping Bar,,,,,,,,,,,,,,,,
@@ -50,8 +50,8 @@ kien,Cà Phê Kiến,,,,,,,,,,,,,,,,
 mixue,Mixue Trần Đại Nghĩa,,,,,,,,,,,,,,,,
 tocotoco,ToCoToCo Trần Đại Nghĩa,,,,,,,,,,,,,,,,
 nha-an-qt,Nhà ăn sinh viên quốc tế,,,,,,,,,,,,,,,,
-nha-an-a15,Nhà ăn A1-5,,,,,,,,,,,,,,,,
-cang-tin-b59,Căng tin B5-9,,,,,,,,,,,,,,,,
+nha-an-a15,Nhà ăn A1-5,2026-12-07,Nguyễn Khắc Thanh Liêm,"06:30 – 14:00, 16:30 – 20:00",buy,Cơm suất và đồ uống giá sinh viên,none,many,3,25,40,1,3,1,0,tch-tqb,Nghỉ chiều từ 14:00–16:30; rất đông từ 11:45–12:45 nhưng phục vụ nhanh, ngay gần nhà B1.
+cang-tin-b59,Căng tin B5-9,2026-12-07,Nguyễn Khắc Thanh Liêm,06:30 – 20:30,buy,Đồ ăn nhanh và nước uống giá sinh viên,few,many,3,15,35,1,3,2,0,nha-an-qt,Nằm giữa khu KTX B5–B9; buổi trưa đông nhưng có chỗ ngồi rộng, giá mềm.
 bun-oc,Bún Ốc Chuối Đậu,,,,,,,,,,,,,,,,
 kombo,Kombo,,,,,,,,,,,,,,,,
 lotteria,Lotteria Trần Đại Nghĩa,,,,,,,,,,,,,,,,

@@ -98,6 +98,7 @@ def main():
         kind = KIND.get(hw, 'r' if not name else 'r')
         if hw in ('primary', 'secondary', 'tertiary', 'primary_link', 'secondary_link', 'tertiary_link'):
             kind = 'm'  # đường lớn (đi trên vỉa hè)
+        covered = 1 if tags.get('covered') in ('yes', 'arcade', 'colonnade') or tags.get('tunnel') == 'building_passage' else 0
         pts = [n for n in w['nodes'] if n in coords]
         seg = [pts[0]] if pts else []
         for n in pts[1:]:
@@ -107,7 +108,7 @@ def main():
                 if a != b:
                     length = sum(dist(coords[seg[i]], coords[seg[i + 1]]) for i in range(len(seg) - 1))
                     mid = [nid(x) for x in seg[1:-1]]
-                    edges.append([nid(a), nid(b), name_idx[name], kind, round(length, 1), mid])
+                    edges.append([nid(a), nid(b), name_idx[name], kind, round(length, 1), mid, covered])
                 seg = [n]
 
     # bỏ các thành phần rời rạc rất nhỏ (đoạn lẻ không nối vào mạng chính)
@@ -136,7 +137,7 @@ def main():
     keep = sorted({i for e in edges for i in [e[0], e[1]] + e[5]})
     remap = {old: new for new, old in enumerate(keep)}
     nodes = [nodes[i] for i in keep]
-    edges = [[remap[e[0]], remap[e[1]], e[2], e[3], e[4], [remap[m] for m in e[5]]] for e in edges]
+    edges = [[remap[e[0]], remap[e[1]], e[2], e[3], e[4], [remap[m] for m in e[5]], e[6]] for e in edges]
 
     out = {
         'source': '© OpenStreetMap contributors (ODbL), Overpass API',

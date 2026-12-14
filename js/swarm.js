@@ -535,7 +535,9 @@
       const dt = Math.min(0.034, (t - this.last) / 1000);
       this.last = t;
       this.phase += dt * 0.85;
-      // đọc layout trước (đo các phần đang dựng), ghi style sau — tránh layout thrashing
+      // đọc layout trước (đo các phần đang dựng & vùng bảng cần tránh che), ghi style sau — tránh layout thrashing
+      const avoid = this.opt.avoidEl && !this.opt.avoidEl.classList.contains('is-min')
+        ? this.opt.avoidEl.getBoundingClientRect() : null;
       for (const c of this.cursors) {
         const k = c.task;
         if (k && k.type === 'box' && k.state !== 'done' && k.a && !this._measure(k) && k.rebuild) this._abort(c, k);
@@ -556,6 +558,9 @@
           'translate3d(' + (c.x - TIP_X).toFixed(1) + 'px,' + (c.y - TIP_Y).toFixed(1) + 'px,0) rotate(' + c.rot.toFixed(3) + 'rad)';
         const busy = !!c.task;
         if (busy !== c.busy) { c.busy = busy; c.el.classList.toggle('is-busy', busy); }
+        // Không để con trỏ rảnh đè lên thẻ kết quả và hộp chi tiết (Task A11)
+        const overPanel = !busy && avoid && c.x >= avoid.left - 8 && c.x <= avoid.right + 8 && c.y >= avoid.top - 8 && c.y <= avoid.bottom + 8;
+        if (overPanel !== c.overPanel) { c.overPanel = overPanel; c.el.classList.toggle('is-behind', !!overPanel); }
         if (c.task) this._taskStep(c, t);
       }
       this._drawLines(t);

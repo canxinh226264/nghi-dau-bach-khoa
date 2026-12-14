@@ -26,14 +26,14 @@ window.Router = (function () {
     const KX = 111320 * Math.cos(lat0), KY = 110574;
     const xy = P.nodes.map(([lat, lng]) => [lng * KX, lat * KY]);
     const adj = new Map();
-    const edges = P.edges.map(([a, b, ni, kind, , mid]) => {
+    const edges = P.edges.map(([a, b, ni, kind, , mid, cov]) => {
       const poly = [a].concat(mid, [b]);
       const cum = [0];
       for (let i = 1; i < poly.length; i++) {
         const p = xy[poly[i - 1]], q = xy[poly[i]];
         cum.push(cum[i - 1] + Math.hypot(q[0] - p[0], q[1] - p[1]));
       }
-      const e = { a, b, poly, cum, len: cum[cum.length - 1], name: P.names[ni] || '', kind };
+      const e = { a, b, poly, cum, len: cum[cum.length - 1], name: P.names[ni] || '', kind, covered: !!cov };
       if (!adj.has(a)) adj.set(a, []);
       if (!adj.has(b)) adj.set(b, []);
       adj.get(a).push(e);
@@ -138,11 +138,11 @@ window.Router = (function () {
     const SS = snaps(from), TT = snaps(to);
     if (!SS.length || !TT.length) return null;
     const parts = [];
-    const push = (seg, name, kind) => {
+    const push = (seg, name, kind, covered) => {
       let len = 0;
       for (let i = 1; i < seg.length; i++) len += Math.hypot(seg[i][0] - seg[i - 1][0], seg[i][1] - seg[i - 1][1]);
       if (len < 0.5) return;
-      parts.push({ name, kind, len, pts: seg });
+      parts.push({ name, kind, covered: !!covered, len, pts: seg });
     };
 
     // cách 1: điểm đi và điểm đến bám trên cùng một cạnh
@@ -179,32 +179,57 @@ window.Router = (function () {
     let S, T = best.T;
     if (best.direct) {
       S = best.S;
-      push(slice(S.e, S.off, T.off), S.e.name, S.e.kind);
+      push(slice(S.e, S.off, T.off), S.e.name, S.e.kind, S.e.covered);
     } else {
       const chain = [];
       let v = best.end;
       while (prev.get(v) && prev.get(v).e) { const pv = prev.get(v); chain.unshift({ e: pv.e, from: pv.u, to: v }); v = pv.u; }
       S = prev.get(v).S;
-      push(slice(S.e, S.off, v === S.e.a ? 0 : S.e.len), S.e.name, S.e.kind);
-      for (const c of chain) push(c.from === c.e.a ? slice(c.e, 0, c.e.len) : slice(c.e, c.e.len, 0), c.e.name, c.e.kind);
-      push(slice(T.e, best.end === T.e.a ? 0 : T.e.len, T.off), T.e.name, T.e.kind);
+      push(slice(S.e, S.off, v === S.e.a ? 0 : S.e.len), S.e.name, S.e.kind, S.e.covered);
+      for (const c of chain) push(c.from === c.e.a ? slice(c.e, 0, c.e.len) : slice(c.e, c.e.len, 0), c.e.name, c.e.kind, c.e.covered);
+      push(slice(T.e, best.end === T.e.a ? 0 : T.e.len, T.off), T.e.name, T.e.kind, T.e.covered);
     }
 
     // nối điểm thật với điểm bám trên đường
     const a0 = toXY(from), b0 = toXY(to);
-    if (S.d > 3) parts.unshift({ name: '', kind: 'f', len: S.d, pts: [a0, S.pt] });
-    if (T.d > 3) parts.push({ name: '', kind: 'f', len: T.d, pts: [T.pt, b0] });
+    if (S.d > 3) parts.unshift({ name: '', kind: 'f', covered: false, len: S.d, pts: [a0, S.pt] });
+    if (T.d > 3) parts.push({ name: '', kind: 'f', covered: false, len: T.d, pts: [T.pt, b0] });
 
     const pts = [];
-    let meters = 0;
+    let meters = 0, coveredMeters = 0;
     for (const p of parts) {
       meters += p.len;
+      if (p.covered) coveredMeters += p.len;
       for (const q of p.pts) {
         const last = pts[pts.length - 1];
         if (!last || Math.hypot(last[0] - q[0], last[1] - q[1]) > 0.3) pts.push(q);
       }
     }
-    return { coords: pts.map(toLL), meters, parts };
+    return { coords: pts.map(toLL), meters, coveredMeters, parts };
+  }
+
+  /** Tuyến kết hợp khi OSRM lỗi mạng và 1 điểm trong trường, 1 điểm ngoài trường:
+   *  đi theo đường nội bộ ra điểm biên gần phía đích nhất + đường thẳng phần còn lại. */
+  function routeHybrid(from, to, detour) {
+    if (!G) return null;
+    const fIn = inArea(from), tIn = inArea(to);
+    if (fIn === tIn) return null;
+    const outside = fIn ? to : from;
+    const outXY = toXY(outside);
+    let bestNode = null, bestD = Infinity;
+    for (const v of G.adj.keys()) {
+      const p = G.xy[v];
+      const d = Math.hypot(p[0] - outXY[0], p[1] - outXY[1]);
+      if (d < bestD) { bestD = d; bestNode = v; }
+    }
+    if (bestNode == null) return null;
+    const edgeLL = toLL(G.xy[bestNode]);
+    const boundary = { lat: edgeLL[0], lng: edgeLL[1] };
+    const inner = fIn ? route(from, boundary) : route(boundary, to);
+    if (!inner) return null;
+    const extraM = bestD * (detour || 1.35);
+    const coords = fIn ? inner.coords.concat([[to.lat, to.lng]]) : [[from.lat, from.lng]].concat(inner.coords);
+    return { coords, meters: inner.meters + extraM, coveredMeters: inner.coveredMeters, parts: inner.parts, hybrid: true };
   }
 
   /* ── hướng dẫn từng bước ── */
@@ -242,15 +267,20 @@ window.Router = (function () {
     const groups = [];
     for (const p of r.parts) {
       const g = groups[groups.length - 1];
-      const n = { key: p.name || p.kind, name: p.name, kind: p.kind, len: p.len, pts: p.pts.slice() };
-      if (g && straight(g, n) && (g.key === n.key || n.len < 12)) { g.len += n.len; g.pts = g.pts.concat(n.pts.slice(1)); continue; }
+      const n = { key: p.name || p.kind, name: p.name, kind: p.kind, covered: !!p.covered, len: p.len, pts: p.pts.slice() };
+      if (g && straight(g, n) && (g.key === n.key || n.len < 12)) {
+        g.len += n.len;
+        g.covered = g.covered || n.covered;
+        g.pts = g.pts.concat(n.pts.slice(1));
+        continue;
+      }
       groups.push(n);
     }
     // 2) nhóm quá ngắn (< 20 m): nối vào nhóm sau nếu đi thẳng tiếp, không thì vào nhóm trước;
     //    rồi gộp lại các nhóm kề nhau cùng đường mà đi thẳng
     const join = (i) => {
       const a = groups[i], b = groups[i + 1], main = a.len >= b.len ? a : b;
-      groups.splice(i, 2, { key: main.key, name: main.name, kind: main.kind, len: a.len + b.len, pts: a.pts.concat(b.pts.slice(1)) });
+      groups.splice(i, 2, { key: main.key, name: main.name, kind: main.kind, covered: a.covered || b.covered, len: a.len + b.len, pts: a.pts.concat(b.pts.slice(1)) });
     };
     for (let guard = 0; guard < 200; guard++) {
       let i = groups.findIndex((g, k) => g.len < 20 && groups.length > 1 && (k > 0 || straight(g, groups[1])));
@@ -277,9 +307,9 @@ window.Router = (function () {
       const text = turn === 'start' ? 'Đi ' + m + ' m ' + how
         : turn === 'đi thẳng' ? 'Đi thẳng ' + m + ' m ' + how
         : turn.replace(/^./, (c) => c.toUpperCase()) + ', đi ' + m + ' m ' + how;
-      return { text, near: lm, meters: g.len, turn };
+      return { text, near: lm, meters: g.len, turn, covered: !!g.covered };
     });
   }
 
-  return { ready, inArea, route, steps };
+  return { ready, inArea, route, routeHybrid, steps };
 })();

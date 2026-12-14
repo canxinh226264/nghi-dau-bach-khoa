@@ -12,6 +12,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin>
   <!-- font tải không chặn hiển thị: chưa tải xong thì dùng font hệ thống -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap"></noscript>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="css/style.css">
@@ -28,7 +29,7 @@
       <div class="logo" aria-hidden="true"><i data-icon="moon"></i></div>
       <div class="brand">
         <h1>Nghỉ đâu Bách Khoa?</h1>
-        <p id="brandSub">Rảnh giữa hai ca? Tìm ngay chỗ nghỉ quanh Bách Khoa, kèm đường đi.</p>
+        <p id="brandSub">Chọn thời gian trống và nhu cầu — xem ngay chỗ nghỉ gần bạn.</p>
       </div>
       <button class="icon-btn ghost" id="btnMin" type="button" aria-label="Thu gọn bảng" title="Thu gọn thành nút"><i data-icon="collapse"></i></button>
     </header>
@@ -114,7 +115,9 @@
             <div class="select sort">
               <select id="sort" aria-label="Sắp xếp kết quả">
                 <option value="best">Phù hợp nhất</option>
-                <option value="near">Gần nhất</option>
+                <option value="near-next">Gần lớp tiếp theo</option>
+                <option value="near-me">Gần tôi</option>
+                <option value="longest">Nghỉ được lâu nhất</option>
                 <option value="rating">Đánh giá cao</option>
                 <option value="calm">Vắng nhất</option>
               </select>
@@ -180,6 +183,7 @@
   <script defer src="js/icons.js"></script>
   <script defer src="js/data.js"></script>
   <script defer src="js/survey.js"></script>
+  <script defer src="js/seed-reviews.js"></script>
   <script defer src="js/spots.js"></script>
   <script defer src="js/router.js"></script>
   <script defer src="js/firebase-config.js"></script>

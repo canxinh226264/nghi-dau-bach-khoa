@@ -4,7 +4,7 @@
  *  - Ô bản đồ: lưu những ô đã xem (tối đa ~600 ô) để xem lại khi mất mạng.
  *  - Firebase / chỉ đường OSRM: không lưu (luôn cần mạng).
  */
-const VERSION = 'v4';
+const VERSION = 'v5';
 const APP = 'nghidau-app-' + VERSION;
 const LIB = 'nghidau-lib-' + VERSION;
 const TILES = 'nghidau-tiles';
@@ -12,7 +12,7 @@ const MAX_TILES = 600;
 
 const SHELL = [
   './', 'index.html', 'css/style.css',
-  'js/icons.js', 'js/data.js', 'js/survey.js', 'js/spots.js', 'js/router.js', 'js/paths.js',
+  'js/icons.js', 'js/data.js', 'js/survey.js', 'js/seed-reviews.js', 'js/spots.js', 'js/router.js', 'js/paths.js',
   'js/firebase-config.js', 'js/reviews.js', 'js/swarm.js', 'js/app.js',
 ];
 const LIBS = [

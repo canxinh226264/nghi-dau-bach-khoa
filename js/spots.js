@@ -58,29 +58,42 @@ window.HUST_SPOTS = (function () {
   }
   const SLOT_LABEL = { morning: 'buổi sáng', noon: 'buổi trưa', afternoon: 'buổi chiều' };
 
-  /** "07:00 – 23:00", "Mở 24/7", "Mở cả ngày" → { always } | { from, to } (phút trong ngày) | null */
+  /** "07:00 – 23:00", "07:30 – 11:30, 13:30 – 21:00", "Mở 24/7", "Mở cả ngày"
+   *  → { always } | { ranges: [{ from, to }, …] } | null */
   function parseHours(s) {
     if (!s) return null;
     if (/24\/7|cả ngày/i.test(s)) return { always: true };
-    const m = String(s).match(/(\d{1,2})[:h](\d{2})\s*[–\-—]\s*(\d{1,2})[:h](\d{2})/);
-    if (!m) return null;
-    return { from: +m[1] * 60 + +m[2], to: +m[3] * 60 + +m[4] };
+    const ranges = [];
+    const re = /(\d{1,2})[:h](\d{2})\s*[–\-—]\s*(\d{1,2})[:h](\d{2})/g;
+    let m;
+    while ((m = re.exec(String(s))) !== null) {
+      ranges.push({ from: +m[1] * 60 + +m[2], to: +m[3] * 60 + +m[4] });
+    }
+    return ranges.length ? { ranges } : null;
   }
   const hhmm = (min) => String(Math.floor(min / 60) % 24).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0');
 
-  /** { open: true|false|null, text } — null khi chưa có giờ mở cửa */
+  /** { open: true|false|null, text } — null khi chưa có giờ mở cửa. Hỗ trợ nhiều khung giờ (vd nghỉ trưa). */
   function openState(hours, at) {
     const h = parseHours(hours);
     if (!h) return { open: null, text: '' };
     if (h.always) return { open: true, text: 'Đang mở' };
     const d = at || new Date();
     const m = d.getHours() * 60 + d.getMinutes();
-    const open = h.to > h.from ? m >= h.from && m < h.to : m >= h.from || m < h.to;
-    if (open) {
-      const left = (h.to - m + 1440) % 1440;
-      return { open: true, text: left <= 30 ? 'Sắp đóng (' + hhmm(h.to) + ')' : 'Đang mở' };
+    for (const r of h.ranges) {
+      const open = r.to > r.from ? m >= r.from && m < r.to : m >= r.from || m < r.to;
+      if (open) {
+        const left = (r.to - m + 1440) % 1440;
+        return { open: true, text: left <= 30 ? 'Sắp đóng (' + hhmm(r.to) + ')' : 'Đang mở' };
+      }
     }
-    return { open: false, text: 'Đang đóng · mở lúc ' + hhmm(h.from) };
+    // Tìm khung giờ mở kế tiếp trong ngày (hoặc sáng hôm sau)
+    const next = h.ranges.find((r) => r.from > m) || h.ranges[0];
+    const isLunch = h.ranges.length > 1 && m >= h.ranges[0].to && m < h.ranges[1].from;
+    return {
+      open: false,
+      text: (isLunch ? 'Đang nghỉ trưa · mở lại ' : 'Đang đóng · mở lúc ') + hhmm(next.from),
+    };
   }
 
   const cache = new Map();

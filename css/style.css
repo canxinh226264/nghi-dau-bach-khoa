@@ -127,6 +127,7 @@ i[data-icon] { display: inline-flex; font-style: normal; }
 .reach { stroke: var(--me); stroke-opacity: .5; fill: var(--me); fill-opacity: .06; }
 .route-casing { stroke: var(--route-casing); }
 .route-line { stroke: var(--route); }
+.route-access { stroke: var(--route); }
 .route-flow { stroke: rgba(255, 255, 255, .95); animation: route-flow 1s linear infinite; }
 @keyframes route-flow { to { stroke-dashoffset: -14; } }
 
@@ -205,6 +206,21 @@ i[data-icon] { display: inline-flex; font-style: normal; }
   margin: 3px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--text-2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
+.auth-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; max-width: 126px; padding: 0 10px;
+  border-radius: 999px; border: 1px solid var(--line-2); background: var(--surface-solid);
+  font-size: 12px; font-weight: 700; color: var(--text); flex: none;
+  transition: background .15s, border-color .15s;
+}
+.auth-btn:hover { background: var(--surface-2); border-color: var(--text-3); }
+.auth-btn .ico { font-size: 14px; color: var(--primary); }
+.auth-btn span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.auth-btn.is-in { padding-left: 4px; border-color: color-mix(in srgb, var(--primary) 35%, var(--line-2)); background: var(--primary-soft); }
+.auth-av {
+  width: 24px; height: 24px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  background: var(--primary); color: #fff; font-size: 10.5px; font-weight: 800;
+}
+.auth-av.is-lg { width: 44px; height: 44px; font-size: 16px; }
 
 .panel-scroll {
   position: relative; flex: 1; min-height: 0;
@@ -737,7 +753,48 @@ i[data-icon] { display: inline-flex; font-style: normal; }
 .crowd-b.is-survey { opacity: .88; }
 .rv-flag { position: absolute; top: 11px; right: 0; font-size: 11.5px; font-weight: 500; color: var(--text-3); }
 .rv-flag:hover { color: var(--bad); }
+.rv-del { color: var(--bad); }
 .btn.more { width: 100%; margin-top: 4px; }
+
+/* ============ Google Maps Reviews & Auth Modal ============ */
+.google-box {
+  padding: 12px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--surface-solid);
+}
+.google-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.google-addr { margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-2); }
+.google-addr b.ok { color: var(--ok); }
+.google-addr b.bad { color: var(--bad); }
+.google-rv { padding: 10px 0; border-top: 1px solid var(--line); }
+.google-link { margin-top: 10px; width: 100%; text-decoration: none; }
+.google-actions { display: flex; gap: 8px; margin-top: 10px; }
+.google-actions a { text-decoration: none; }
+.sm-ic { width: 32px; height: 32px; font-size: 15px; }
+
+.auth-tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 8px 0 6px;
+  border-radius: 12px; background: var(--surface-2);
+}
+.auth-tab {
+  height: 34px; border: 0; border-radius: 9px; background: transparent;
+  font-size: 13px; font-weight: 700; color: var(--text-2);
+}
+.auth-tab.is-on { background: var(--surface-solid); color: var(--text); box-shadow: 0 2px 6px rgba(0, 0, 0, .08); }
+.auth-form .form-label { display: block; }
+.inp {
+  display: block; width: 100%; height: 42px; padding: 0 12px; border-radius: 12px;
+  border: 1px solid var(--line-2); background: var(--surface-solid); font-size: 14px;
+}
+.inp:focus { outline: none; border-color: var(--primary); }
+.auth-card {
+  display: flex; align-items: center; gap: 12px; padding: 12px; margin: 10px 0 4px;
+  border-radius: 14px; background: var(--surface-2);
+}
+.auth-card b { display: block; font-size: 15px; }
+.auth-card small { display: block; font-size: 12.5px; color: var(--text-2); margin-top: 1px; }
+.auth-db-tag {
+  display: inline-block; margin-top: 5px; padding: 2px 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent);
+}
 
 /* ============ Chỉ đường ============ */
 .route-line2 { stroke: var(--route); stroke-opacity: .55; }

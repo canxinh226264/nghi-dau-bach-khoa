@@ -3,15 +3,22 @@
 Trang web một màn hình giúp sinh viên ĐH Bách khoa Hà Nội tìm chỗ nghỉ trong giờ trống:
 **Chọn thời gian trống và nhu cầu — xem ngay chỗ nghỉ gần bạn**, kèm thông tin đã kiểm tra, đường đi nội bộ trong trường và đánh giá thực tế.
 
-## Chạy thử
+## Chạy thử (kèm đăng nhập, SQLite database riêng & Google Places API)
 
-Trang là HTML/CSS/JS thuần, không cần build.
+Không cần cài gói npm ngoài (dùng `node:sqlite` có sẵn từ Node.js ≥ 22.5):
 
 ```bash
-python -m http.server 5173
+# 1. (Tùy chọn) Tạo file .env từ mẫu và dán GOOGLE_MAPS_API_KEY để lấy đánh giá có sẵn từ Google Maps
+copy .env.example .env
+
+# 2. Chạy máy chủ web + API + SQLite database riêng (data/nghidau.db)
+node server.js
 ```
 
-Mở `http://localhost:5173`. GPS và chế độ ngoại tuyến cần `localhost` hoặc HTTPS (mở thẳng file `index.html` vẫn chạy nhưng không có hai chức năng này).
+Mở `http://localhost:5173`.
+- **Cơ sở dữ liệu riêng**: tự động khởi tạo tại `data/nghidau.db` (SQLite WAL) gồm các bảng `users`, `sessions`, `reviews`, `review_flags`, `crowd_reports`, `google_places_cache` và lưu ảnh đánh giá trong `data/uploads/`.
+- **Google Places API (New)**: máy chủ proxy tại `/api/google-place/:placeId` (ẩn API key ở backend, cache 24 giờ trong SQLite để tiết kiệm quota) và `/api/walk-route` (dùng Google Directions chế độ `walking` cho điểm ngoài trường nếu có key, không có thì fallback OSRM foot).
+- **Chế độ web tĩnh**: nếu chỉ mở qua `python -m http.server 5173` hoặc Firebase Hosting tĩnh (không chạy `node server.js`), giao diện vẫn hoạt động bình thường với Firebase hoặc `localStorage`.
 
 ## Đầu vào → đầu ra
 
@@ -24,9 +31,10 @@ Mở `http://localhost:5173`. GPS và chế độ ngoại tuyến cần `localho
 | Đang ở KTX? | thêm lựa chọn "về phòng KTX nghỉ" |
 | Lọc nhanh / sắp xếp | Miễn phí · Có ổ điện · Trong nhà · Yên tĩnh; **Phù hợp nhất · Gần lớp tiếp theo · Gần tôi · Nghỉ được lâu nhất · Đánh giá cao · Vắng nhất** |
 
-**Quy tắc lọc** (`js/app.js` › `measure()` và `compute()`):
+**Quy tắc lọc & tính đường đi bộ thực tế** (`js/router.js` › `distancesFrom()` & `js/app.js` › `measure()`):
 
-- Đi: `go = ⌈khoảng cách × 1,35 ÷ 75 m/phút⌉`. Về: tới **lớp tiếp theo** nếu đã chọn, không thì quay lại chỗ cũ. Dưới 40 m tính là 0 (cùng tòa).
+- **Trong khuôn viên Bách Khoa**: ngay khi mở trang hoặc đổi vị trí / lớp tiếp theo, hệ thống chạy Dijkstra 1 lần trên mạng đường đi bộ nội bộ `js/paths.js` (~3.937 đỉnh) để tính **đúng quãng đường đi bộ thật (m)** và **thời gian đi bộ thật (phút)** (tốc độ 75 m/phút, bậc thang tính hệ số 1,3×; dưới 35 m tính là 0 phút). Do đó khoảng cách và số phút trên thẻ kết quả, hộp chi tiết, marker bản đồ và khi bấm **Chỉ đường** **khớp nhau 100%**.
+- **Điểm ngoài khuôn viên**: ước tính ban đầu bằng đường chim bay × 1,35, và tự động cập nhật khớp tuyến đi bộ thật (Google Directions `mode=walking` / OSRM foot) khi bấm Chỉ đường.
 - Giữ nơi thỏa `w = go + back ≤ T/2` (nghỉ ≥ ½ thời gian rảnh), trong bán kính 2 km, và đủ thời gian nghỉ tối thiểu của loại địa điểm (`minRest`).
 - Thẻ kết quả hiển thị rõ `đi X' → nghỉ Y' → về lớp Z'` và nút chỉ đường 1 chạm; marker trên bản đồ hiển thị tổng phút đi bộ.
 - **Nơi đang đóng cửa** (kể cả giờ nghỉ trưa như `07:30 – 11:30, 13:30 – 21:00`): tự đẩy **Plan B** đang mở lên trước trong danh sách; gõ tên vào ô tìm thì vẫn ra.

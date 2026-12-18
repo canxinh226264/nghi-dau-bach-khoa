@@ -1,0 +1,12 @@
+.git
+.env
+data
+node_modules
+docs
+tools
+README.md
+firebase.json
+firestore.rules
+storage.rules
+render.yaml
+railway.json

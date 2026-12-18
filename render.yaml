@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: nghi-dau-bach-khoa
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_PATH
+        value: data/nghidau.db
+      - key: GOOGLE_CACHE_TTL_HOURS
+        value: "24"
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false

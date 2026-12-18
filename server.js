@@ -33,8 +33,11 @@ function loadEnv() {
 loadEnv();
 
 const PORT = Number(process.env.PORT || 5173);
+const HOST = process.env.HOST || '0.0.0.0';
 const DB_PATH = path.resolve(ROOT, process.env.DB_PATH || 'data/nghidau.db');
-const UPLOADS_DIR = path.resolve(ROOT, 'data/uploads');
+const UPLOADS_DIR = process.env.UPLOADS_DIR
+  ? path.resolve(ROOT, process.env.UPLOADS_DIR)
+  : path.join(path.dirname(DB_PATH), 'uploads');
 const GOOGLE_API_KEY = (process.env.GOOGLE_MAPS_API_KEY || '').trim();
 const GOOGLE_CACHE_TTL_MS = Math.max(1, Number(process.env.GOOGLE_CACHE_TTL_HOURS || 24)) * 3600 * 1000;
 
@@ -130,9 +133,14 @@ function parseCookies(req) {
   }
   return out;
 }
-function setCookie(res, name, val, maxAgeSec, httpOnly = true) {
+function isHttpsReq(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https' || Boolean(req.socket && req.socket.encrypted);
+}
+function setCookie(res, name, val, maxAgeSec, httpOnly = true, secure = false) {
   const parts = [`${name}=${encodeURIComponent(val)}`, 'Path=/', 'SameSite=Lax'];
   if (httpOnly) parts.push('HttpOnly');
+  if (secure) parts.push('Secure');
   if (maxAgeSec != null) parts.push(`Max-Age=${maxAgeSec}`);
   const prev = res.getHeader('Set-Cookie');
   const arr = Array.isArray(prev) ? prev : prev ? [prev] : [];
@@ -165,7 +173,7 @@ function ensureClientKey(req, res, user) {
   let cid = cookies.nghidau_cid || req.headers['x-client-id'] || '';
   if (!/^[a-zA-Z0-9_-]{8,64}$/.test(cid)) {
     cid = crypto.randomBytes(12).toString('hex');
-    setCookie(res, 'nghidau_cid', cid, 365 * 24 * 3600, true);
+    setCookie(res, 'nghidau_cid', cid, 365 * 24 * 3600, true, isHttpsReq(req));
   }
   return `client:${cid}`;
 }
@@ -498,7 +506,7 @@ async function handleApi(req, res, url) {
     const token = crypto.randomBytes(32).toString('hex');
     db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
       .run(token, uid, now, now + SESSION_TTL_MS);
-    setCookie(res, 'nghidau_sid', token, Math.floor(SESSION_TTL_MS / 1000), true);
+    setCookie(res, 'nghidau_sid', token, Math.floor(SESSION_TTL_MS / 1000), true, isHttpsReq(req));
     return sendJson(res, 201, { user: { id: uid, email, displayName, createdAt: now }, token });
   }
 
@@ -514,7 +522,7 @@ async function handleApi(req, res, url) {
     const now = Date.now();
     db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
       .run(token, row.id, now, now + SESSION_TTL_MS);
-    setCookie(res, 'nghidau_sid', token, Math.floor(SESSION_TTL_MS / 1000), true);
+    setCookie(res, 'nghidau_sid', token, Math.floor(SESSION_TTL_MS / 1000), true, isHttpsReq(req));
     return sendJson(res, 200, {
       user: { id: row.id, email: row.email, displayName: row.display_name, createdAt: row.created_at },
       token,
@@ -524,7 +532,7 @@ async function handleApi(req, res, url) {
   if (pathname === '/api/auth/logout' && req.method === 'POST') {
     const token = getAuthToken(req);
     if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
-    setCookie(res, 'nghidau_sid', '', 0, true);
+    setCookie(res, 'nghidau_sid', '', 0, true, isHttpsReq(req));
     return sendJson(res, 200, { ok: true });
   }
 
@@ -730,8 +738,11 @@ function serveStatic(req, res, url) {
     return fs.createReadStream(full).pipe(res);
   }
 
-  // Chặn truy cập trực tiếp tệp nhạy cảm / backend
-  const blocked = ['/server.js', '/package.json', '/.env', '/.env.example', '/.gitignore'];
+  // Chặn truy cập trực tiếp tệp nhạy cảm / backend / cấu hình deploy
+  const blocked = [
+    '/server.js', '/package.json', '/.env', '/.env.example', '/.gitignore',
+    '/Dockerfile', '/.dockerignore', '/.node-version', '/render.yaml', '/railway.json',
+  ];
   if (blocked.includes(reqPath) || reqPath.startsWith('/data/') || reqPath.startsWith('/db/') || reqPath.startsWith('/.git') || reqPath.startsWith('/tools/')) {
     res.writeHead(403); return res.end('Forbidden');
   }
@@ -743,6 +754,7 @@ function serveStatic(req, res, url) {
   const ext = path.extname(full).toLowerCase();
   const cache = reqPath === '/sw.js' ? 'no-cache' : 'public, max-age=60';
   res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache });
+  if (req.method === 'HEAD') return res.end();
   fs.createReadStream(full).pipe(res);
 }
 
@@ -763,11 +775,20 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, () => {
-    console.log(`Nghỉ đâu Bách Khoa đang chạy tại http://localhost:${PORT}`);
+  server.listen(PORT, HOST, () => {
+    console.log(`Nghỉ đâu Bách Khoa đang chạy tại http://${HOST}:${PORT}`);
     console.log(`SQLite database: ${DB_PATH}`);
+    console.log(`Uploads dir: ${UPLOADS_DIR}`);
     console.log(`Google Places API: ${GOOGLE_API_KEY ? 'ĐÃ BẬT (có GOOGLE_MAPS_API_KEY)' : 'Chưa cấu hình (thêm GOOGLE_MAPS_API_KEY vào .env)'}`);
   });
+  const shutdown = () => {
+    server.close(() => {
+      try { db.close(); } catch {}
+      process.exit(0);
+    });
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 module.exports = { server, db };

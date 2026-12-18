@@ -133,6 +133,23 @@ python tools/build_paths.py      # tải mới từ Overpass API (cần Internet
 python tools/enrich_paths.py     # bổ sung lối đi nội bộ, gắn covered=true, xuất js/paths.geojson
 ```
 
+## Deploy HTTPS miễn phí (Render / Railway — chạy đủ `server.js` + SQLite + Google Places API)
+
+Repo đã có sẵn `Dockerfile` (Node 22), `render.yaml` và `railway.json`:
+
+### Cách 1: Render.com (khuyên dùng — 1 chạm từ GitHub)
+1. Mở link deploy nhanh: `https://render.com/deploy?repo=https://github.com/canxinh226264/nghi-dau-bach-khoa` (đăng nhập bằng GitHub).
+2. Render tự đọc `render.yaml` (gói **Free**, vùng **Singapore**, dùng `Dockerfile` Node 22, healthcheck `/api/health`).
+3. Nếu đã có Google Places API Key thì điền vào ô **`GOOGLE_MAPS_API_KEY`** (không có có thể để trống rồi thêm sau trong mục *Environment*).
+4. Bấm **Apply** → chờ ~1–2 phút sẽ có link HTTPS dạng `https://nghi-dau-bach-khoa.onrender.com` (GPS & chế độ ngoại tuyến hoạt động bình thường trên điện thoại).
+   - *(Lưu ý gói Free của Render sẽ reset thư mục cục bộ khi container khởi động lại; nếu muốn giữ dữ liệu SQLite vĩnh viễn khi nâng cấp có Persistent Disk, gắn Disk vào `/var/data` và đặt `DB_PATH=/var/data/nghidau.db` — ảnh upload cũng tự lưu vào `/var/data/uploads`.)*
+
+### Cách 2: Railway.app (có hỗ trợ Volume lưu SQLite bền vững)
+1. Vào [railway.app](https://railway.app) → **New Project → Deploy from GitHub repo** → chọn `canxinh226264/nghi-dau-bach-khoa`.
+2. Railway tự nhận `railway.json` + `Dockerfile`.
+3. (Khuyên dùng để giữ DB SQLite lâu dài): vào tab **Volumes → Add Volume** mount tại `/var/data`, rồi thêm biến môi trường `DB_PATH=/var/data/nghidau.db` (và `GOOGLE_MAPS_API_KEY` nếu có).
+4. Vào **Settings → Networking → Generate Domain** để lấy link HTTPS.
+
 ## Triển khai HTTPS (Firebase Hosting) & QR cho phỏng vấn (Task B1, B3, B18)
 
 - **Chạy thử (mặc định)**: `js/firebase-config.js` để `null` → đánh giá lưu trên trình duyệt hiện tại kèm đánh giá khởi tạo của `"Nhóm khảo sát"`.

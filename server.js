@@ -309,7 +309,11 @@ async function fetchGooglePlaceInfo(placeId, name, lat, lng, forceRefresh) {
   if (!forceRefresh) {
     const cached = db.prepare('SELECT payload_json, fetched_at FROM google_places_cache WHERE place_id = ?').get(placeId);
     if (cached && now - cached.fetched_at < GOOGLE_CACHE_TTL_MS) {
-      return { configured: true, cached: true, fetchedAt: cached.fetched_at, googleMapsSearchUrl: searchUrl, data: JSON.parse(cached.payload_json) };
+      const parsed = JSON.parse(cached.payload_json);
+      // Tự làm mới 1 lần nếu bản cache cũ chưa lấy Place Details (schemaVersion < 2)
+      if (parsed && parsed.schemaVersion === 2) {
+        return { configured: true, cached: true, fetchedAt: cached.fetched_at, googleMapsSearchUrl: searchUrl, data: parsed };
+      }
     }
   }
   if (!GOOGLE_API_KEY) {
@@ -317,13 +321,14 @@ async function fetchGooglePlaceInfo(placeId, name, lat, lng, forceRefresh) {
       configured: false,
       cached: false,
       googleMapsSearchUrl: searchUrl,
-      message: 'Chưa cấu hình GOOGLE_MAPS_API_KEY trong file .env để tự động tải đánh giá từ Google Maps.',
+      message: 'Chưa cấu hình GOOGLE_MAPS_API_KEY trong file .env.',
     };
   }
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 10000);
+  const timer = setTimeout(() => ctrl.abort(), 12000);
   try {
+    // Bước 1: Text Search (New) tìm placeId chính xác của Google
     const body = {
       textQuery: `${name} Đại học Bách khoa Hà Nội`,
       languageCode: 'vi',
@@ -338,17 +343,7 @@ async function fetchGooglePlaceInfo(placeId, name, lat, lng, forceRefresh) {
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': GOOGLE_API_KEY,
-        'X-Goog-FieldMask': [
-          'places.id',
-          'places.displayName',
-          'places.formattedAddress',
-          'places.rating',
-          'places.userRatingCount',
-          'places.reviews',
-          'places.currentOpeningHours',
-          'places.priceLevel',
-          'places.googleMapsUri',
-        ].join(','),
+        'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.currentOpeningHours,places.priceLevel,places.googleMapsUri',
       },
       body: JSON.stringify(body),
     });
@@ -357,8 +352,30 @@ async function fetchGooglePlaceInfo(placeId, name, lat, lng, forceRefresh) {
       const detail = json?.error?.message || `HTTP ${resp.status}`;
       throw new Error(`Google Places API lỗi: ${detail}`);
     }
-    const p = (json.places && json.places[0]) || null;
+    let p = (json.places && json.places[0]) || null;
+
+    // Bước 2: Gọi Place Details (New) để lấy đầy đủ 5 bài đánh giá chi tiết (reviews không có trong searchText)
+    if (p && p.id) {
+      try {
+        const detResp = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(p.id)}?languageCode=vi`, {
+          method: 'GET',
+          signal: ctrl.signal,
+          headers: {
+            'X-Goog-Api-Key': GOOGLE_API_KEY,
+            'X-Goog-FieldMask': 'id,displayName,formattedAddress,rating,userRatingCount,reviews,currentOpeningHours,priceLevel,googleMapsUri',
+          },
+        });
+        if (detResp.ok) {
+          const det = await detResp.json();
+          if (det && det.id) p = Object.assign({}, p, det);
+        }
+      } catch {
+        /* giữ dữ liệu từ searchText nếu Place Details tạm lỗi */
+      }
+    }
+
     const normalized = p ? {
+      schemaVersion: 2,
       found: true,
       googlePlaceId: p.id || null,
       name: p.displayName?.text || name,
@@ -369,15 +386,15 @@ async function fetchGooglePlaceInfo(placeId, name, lat, lng, forceRefresh) {
       weekdayDescriptions: p.currentOpeningHours?.weekdayDescriptions || [],
       priceLevel: p.priceLevel || null,
       googleMapsUri: p.googleMapsUri || searchUrl,
-      reviews: (p.reviews || []).slice(0, 5).map((rv) => ({
-        author: rv.authorAttribution?.displayName || 'Người dùng Google',
-        authorUri: rv.authorAttribution?.uri || null,
+      reviews: (p.reviews || []).slice(0, 5).map((rv, idx) => ({
+        id: `g_${placeId}_${idx}`,
+        author: rv.authorAttribution?.displayName || 'Người dùng',
         rating: rv.rating || 5,
         relativeTime: rv.relativePublishTimeDescription || '',
         publishTime: rv.publishTime || null,
         text: rv.text?.text || rv.originalText?.text || '',
       })),
-    } : { found: false, googleMapsUri: searchUrl, reviews: [] };
+    } : { schemaVersion: 2, found: false, googleMapsUri: searchUrl, reviews: [] };
 
     db.prepare(`
       INSERT INTO google_places_cache (place_id, google_place_id, payload_json, fetched_at)

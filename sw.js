@@ -4,7 +4,7 @@
  *  - Ô bản đồ: lưu những ô đã xem (tối đa ~600 ô) để xem lại khi mất mạng.
  *  - Firebase / chỉ đường OSRM: không lưu (luôn cần mạng).
  */
-const VERSION = 'v6';
+const VERSION = 'v7';
 const APP = 'nghidau-app-' + VERSION;
 const LIB = 'nghidau-lib-' + VERSION;
 const TILES = 'nghidau-tiles';

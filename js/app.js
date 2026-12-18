@@ -877,32 +877,70 @@
     return '<div class="block" id="crowd-now"><div class="block-title">Mức đông lúc này</div>' + now + ask + '</div>';
   }
 
+  /* ── Đánh giá gộp chung (SQLite của web + đánh giá lấy qua Google Places API) ── */
+  const googleState = new Map();
+
+  function combinedReviews(p) {
+    const localList = RV.list(p.id);
+    const localSum = RV.summary(p.id);
+    const st = googleState.get(p.id);
+    const gData = st && st.configured && st.data && st.data.found ? st.data : null;
+
+    // Gộp điểm trung bình & tổng lượt đánh giá (web + Google)
+    let avg = localSum.avg, count = localSum.count;
+    if (gData && typeof gData.rating === 'number' && gData.userRatingCount > 0) {
+      const totalN = localSum.count + gData.userRatingCount;
+      avg = (localSum.avg * localSum.count + gData.rating * gData.userRatingCount) / totalN;
+      count = totalN;
+    }
+
+    // Gộp danh sách: đánh giá người dùng web mới nhất → đánh giá lấy về từ API → đánh giá Nhóm khảo sát
+    const userRevs = localList.filter((r) => !(r.isSeed || r.author === 'Nhóm khảo sát'));
+    const seedRevs = localList.filter((r) => r.isSeed || r.author === 'Nhóm khảo sát');
+    const gRevs = (gData && Array.isArray(gData.reviews) ? gData.reviews : []).map((rv, idx) => ({
+      id: rv.id || ('g_' + p.id + '_' + idx),
+      rating: rv.rating || 5,
+      author: rv.author || 'Người dùng',
+      comment: rv.text || '',
+      tags: [],
+      crowd: null,
+      photo: null,
+      relativeTime: rv.relativeTime || '',
+      t: rv.publishTime ? Date.parse(rv.publishTime) || 0 : 0,
+      fromGoogle: true,
+    }));
+    return { items: userRevs.concat(gRevs, seedRevs), avg, count, gData, loading: !!(st && st.loading) };
+  }
+
   function reviewsHTML(p) {
     if (p.id === '__here' || p.id === 'my-dorm') return '';
-    const all = RV.list(p.id);
-    const s = RV.summary(p.id);
-    const shown = state.showAllReviews ? all : all.slice(0, 5);
+    const comb = combinedReviews(p);
+    const all = comb.items;
+    const shown = state.showAllReviews ? all : all.slice(0, 6);
     const can = RV.canReview(p.id);
     const isOff = navigator.onLine === false;
     const items = shown.map((r) => {
-      const mine = r.mine || (r.uid && r.uid === RV.uid);
+      const mine = r.mine || (!r.fromGoogle && r.uid && r.uid === RV.uid);
       const isSeed = r.isSeed || r.author === 'Nhóm khảo sát';
       const who = mine
         ? 'Bạn' + (r.author && r.author !== 'Bạn' ? ' (' + esc(r.author) + ')' : '')
         : isSeed
           ? '<span class="rv-author-seed">Nhóm khảo sát</span>'
           : esc(r.author || 'Ẩn danh');
+      const when = r.fromGoogle ? (r.relativeTime || '') : timeAgo(r.t);
       const remotePhoto = r.photo && /^https?:\/\//i.test(r.photo);
       const photoEl = r.photo
         ? (isOff && remotePhoto
             ? '<div class="rv-photo-off">' + svg('wifiOff') + 'Ảnh đánh giá sẽ tải khi có mạng</div>'
             : '<button type="button" class="rv-photo" data-act="photo" data-src="' + esc(r.photo) + '" aria-label="Xem ảnh lớn"><img src="' + esc(r.photo) + '" alt="Ảnh đánh giá" loading="lazy" decoding="async"></button>')
         : '';
-      const actBtn = mine && !isSeed
-        ? '<button type="button" class="link rv-flag rv-del" data-act="delete-review" data-id="' + esc(r.id) + '">Xóa</button>'
-        : '<button type="button" class="link rv-flag" data-act="flag" data-id="' + esc(r.id) + '">Báo cáo</button>';
+      const actBtn = r.fromGoogle
+        ? ''
+        : mine && !isSeed
+          ? '<button type="button" class="link rv-flag rv-del" data-act="delete-review" data-id="' + esc(r.id) + '">Xóa</button>'
+          : '<button type="button" class="link rv-flag" data-act="flag" data-id="' + esc(r.id) + '">Báo cáo</button>';
       return '<li class="rv">' +
-        '<div class="rv-top">' + starsHTML(r.rating) + '<span class="rv-meta">' + who + ' · ' + esc(timeAgo(r.t)) + '</span></div>' +
+        '<div class="rv-top">' + starsHTML(r.rating) + '<span class="rv-meta">' + who + (when ? ' · ' + esc(when) : '') + '</span></div>' +
         (r.tags.length || r.crowd ? '<div class="rv-tags">' +
           (r.crowd ? '<span class="crowd-b lv-' + r.crowd + '"><i></i>Lúc đó: ' + CROWD_LABEL[r.crowd] + '</span>' : '') +
           r.tags.map((t) => '<span class="tg">' + esc(t) + '</span>').join('') + '</div>' : '') +
@@ -913,78 +951,26 @@
     const mode = isOff
       ? '<p class="mode-note">' + svg('wifiOff') + 'Đang ngoại tuyến — đánh giá mới và ảnh từ máy chủ sẽ tải khi có mạng.</p>'
       : RV.mode === 'api'
-        ? '<p class="mode-note">' + svg('shield') + 'Đánh giá được lưu vào cơ sở dữ liệu riêng (SQLite)' + (Auth && Auth.user ? ' · đang đăng nhập: <b>' + esc(Auth.user.displayName) + '</b>' : ' · đăng nhập để gửi đánh giá') + '.</p>'
+        ? '<p class="mode-note">' + svg('shield') + 'Đánh giá được lưu vào cơ sở dữ liệu riêng' + (Auth && Auth.user ? ' · đang đăng nhập: <b>' + esc(Auth.user.displayName) + '</b>' : ' · đăng nhập để gửi đánh giá') + '.</p>'
         : RV.mode === 'local'
-          ? '<p class="mode-note">' + svg('info') + (RV.error ? esc(RV.error) : 'Bản chạy thử: đánh giá lưu trên máy này (chạy `node server.js` để lưu vào SQLite riêng).') + '</p>'
+          ? '<p class="mode-note">' + svg('info') + (RV.error ? esc(RV.error) : 'Bản chạy thử: đánh giá lưu trên máy này.') + '</p>'
           : '';
     const writeBtn = can.ok
       ? '<button type="button" class="btn btn-ghost btn-sm" data-act="write">' + svg('star') + 'Viết đánh giá</button>'
       : can.needLogin
         ? '<button type="button" class="btn btn-ghost btn-sm" data-act="write">' + svg('user') + 'Đăng nhập để đánh giá</button>'
         : '<span class="muted sm">Hôm nay bạn đã đánh giá</span>';
-    return '<div class="block" id="reviews"><div class="block-title">Đánh giá cộng đồng Bách Khoa</div>' +
+    return '<div class="block" id="reviews"><div class="block-title">Đánh giá</div>' +
       '<div class="rv-head">' +
-        (s.count
-          ? '<div class="rv-score"><b>' + fmtAvg(s.avg) + '</b>' + starsHTML(s.avg, true) + '<small>' + s.count + ' đánh giá</small></div>'
+        (comb.count
+          ? '<div class="rv-score"><b>' + fmtAvg(comb.avg) + '</b>' + starsHTML(comb.avg, true) + '<small>' + comb.count.toLocaleString('vi-VN') + ' đánh giá</small></div>'
           : '<div class="rv-score is-empty">Chưa có đánh giá — hãy là người đầu tiên.</div>') +
         writeBtn +
       '</div>' + mode +
+      (comb.loading ? '<div class="skeleton" style="width:70%;margin-top:10px"></div>' : '') +
       (items ? '<ul class="rv-list">' + items + '</ul>' : '') +
       (all.length > shown.length ? '<button type="button" class="btn btn-ghost btn-sm more" data-act="more">Xem thêm ' + (all.length - shown.length) + ' đánh giá</button>' : '') +
     '</div>';
-  }
-
-  /* ── Đánh giá & thông tin lấy từ Google Places API ── */
-  const googleState = new Map();
-  function googleReviewsHTML(p) {
-    if (p.id === '__here' || p.id === 'my-dorm') return '';
-    const st = googleState.get(p.id);
-    const searchUrl = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.name + ' Đại học Bách khoa Hà Nội');
-    if (!st || st.loading) {
-      return '<div class="block" id="google-reviews"><div class="block-title">Đánh giá từ Google Maps</div>' +
-        '<div class="google-box"><div class="skeleton" style="width:65%"></div><div class="skeleton" style="width:90%;margin-top:8px"></div></div></div>';
-    }
-    if (!st.configured) {
-      return '<div class="block" id="google-reviews"><div class="block-title">Đánh giá từ Google Maps</div>' +
-        '<div class="google-box">' +
-          '<p class="mode-note" style="margin:0">' + svg('info') + esc(st.message || 'Chưa cấu hình GOOGLE_MAPS_API_KEY trong file .env.') + '</p>' +
-          '<a class="btn btn-ghost btn-sm google-link" href="' + esc(st.googleMapsSearchUrl || searchUrl) + '" target="_blank" rel="noopener">' + svg('external') + 'Mở xem đánh giá trên Google Maps</a>' +
-        '</div></div>';
-    }
-    if (st.error) {
-      return '<div class="block" id="google-reviews"><div class="block-title">Đánh giá từ Google Maps</div>' +
-        '<div class="google-box">' +
-          '<p class="mode-note" style="margin:0">' + svg('warn') + esc(st.error) + '</p>' +
-          '<div class="google-actions">' +
-            '<button type="button" class="btn btn-ghost btn-sm" data-act="refresh-google">' + svg('refresh') + 'Thử lại</button>' +
-            '<a class="btn btn-ghost btn-sm" href="' + esc(st.googleMapsSearchUrl || searchUrl) + '" target="_blank" rel="noopener">' + svg('external') + 'Google Maps</a>' +
-          '</div>' +
-        '</div></div>';
-    }
-    const d = st.data || {};
-    if (!d.found) {
-      return '<div class="block" id="google-reviews"><div class="block-title">Đánh giá từ Google Maps</div>' +
-        '<div class="google-box"><p class="mode-note" style="margin:0">' + svg('info') + 'Google Maps chưa có hồ sơ khớp trực tiếp địa điểm này.</p>' +
-          '<a class="btn btn-ghost btn-sm google-link" href="' + esc(d.googleMapsUri || searchUrl) + '" target="_blank" rel="noopener">' + svg('external') + 'Tìm trên Google Maps</a></div></div>';
-    }
-    const revs = (d.reviews || []).map((rv) =>
-      '<li class="google-rv">' +
-        '<div class="rv-top">' + starsHTML(rv.rating || 5) + '<span class="rv-meta">' + esc(rv.author) + (rv.relativeTime ? ' · ' + esc(rv.relativeTime) : '') + '</span></div>' +
-        (rv.text ? '<p class="rv-text">' + esc(rv.text) + '</p>' : '') +
-      '</li>').join('');
-    return '<div class="block" id="google-reviews">' +
-      '<div class="block-title">Đánh giá từ Google Maps</div>' +
-      '<div class="google-box">' +
-        '<div class="google-head">' +
-          (d.rating != null
-            ? '<div class="rv-score"><b>' + fmtAvg(d.rating) + '</b>' + starsHTML(d.rating, true) + '<small>' + (d.userRatingCount || 0).toLocaleString('vi-VN') + ' lượt trên Google</small></div>'
-            : '<div class="rv-score is-empty">Chưa có điểm trên Google Maps</div>') +
-          '<button type="button" class="icon-btn ghost sm-ic" data-act="refresh-google" title="Tải lại từ Google API" aria-label="Tải lại từ Google API">' + svg('refresh') + '</button>' +
-        '</div>' +
-        (d.address ? '<p class="google-addr">' + esc(d.address) + (d.openNow != null ? ' · <b class="' + (d.openNow ? 'ok' : 'bad') + '">' + (d.openNow ? 'Google báo đang mở' : 'Google báo đang đóng') + '</b>' : '') + '</p>' : '') +
-        (revs ? '<ul class="rv-list">' + revs + '</ul>' : '<p class="mode-note">Google chưa trả về bình luận chi tiết cho địa điểm này.</p>') +
-        '<a class="btn btn-ghost btn-sm google-link" href="' + esc(d.googleMapsUri || searchUrl) + '" target="_blank" rel="noopener">' + svg('external') + 'Xem đầy đủ trên Google Maps</a>' +
-      '</div></div>';
   }
 
   async function loadGooglePlace(p, forceRefresh) {
@@ -994,8 +980,8 @@
     const res = await RV.getGooglePlace(p, forceRefresh);
     googleState.set(p.id, res || { configured: false });
     if (state.selected === p.id) {
-      const box = $('#google-reviews', els.viewDetail);
-      if (box) box.outerHTML = googleReviewsHTML(p);
+      const box = $('#reviews', els.viewDetail);
+      if (box) box.outerHTML = reviewsHTML(p);
     }
   }
 
@@ -1046,7 +1032,6 @@
       planBHTML(p, r.os) +
       '<div id="routeBox"></div>' +
       reviewsHTML(p) +
-      googleReviewsHTML(p) +
       (isHere && r.walk === 0 ? '' :
         '<div class="actions">' +
           '<button type="button" class="btn btn-primary" data-act="route">' + svg('nav') + 'Chỉ đường</button>' +

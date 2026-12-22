@@ -1,0 +1,12 @@
+{
+  "name": "nghi-dau-bach-khoa",
+  "version": "2.1.0",
+  "description": "Web tìm chỗ nghỉ cho sinh viên ĐH Bách khoa Hà Nội — kèm đăng nhập, SQLite database riêng, Google Places API và chỉ đường đi bộ thực tế",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

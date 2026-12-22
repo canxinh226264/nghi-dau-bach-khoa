@@ -4,7 +4,7 @@
  *  - Ô bản đồ: lưu những ô đã xem (tối đa ~600 ô) để xem lại khi mất mạng.
  *  - Firebase / chỉ đường OSRM: không lưu (luôn cần mạng).
  */
-const VERSION = 'v7';
+const VERSION = 'v8';
 const APP = 'nghidau-app-' + VERSION;
 const LIB = 'nghidau-lib-' + VERSION;
 const TILES = 'nghidau-tiles';
@@ -13,7 +13,7 @@ const MAX_TILES = 600;
 const SHELL = [
   './', 'index.html', 'css/style.css',
   'js/i18n.js', 'js/icons.js', 'js/data.js', 'js/survey.js', 'js/seed-reviews.js', 'js/spots.js', 'js/router.js', 'js/paths.js',
-  'js/firebase-config.js', 'js/reviews.js', 'js/swarm.js', 'js/app.js',
+  'js/firebase-config.js', 'js/auth.js', 'js/reviews.js', 'js/swarm.js', 'js/app.js',
 ];
 const LIBS = [
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
@@ -81,6 +81,11 @@ self.addEventListener('fetch', (e) => {
       if (r.ok || r.type === 'opaque') c.put(req, r.clone());
       return r;
     })());
+    return;
+  }
+
+  // Không cache API backend (auth / SQLite reviews / Google Places) và ảnh upload động
+  if (url.origin === self.location.origin && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/'))) {
     return;
   }
 

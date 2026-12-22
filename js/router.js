@@ -190,22 +190,83 @@ window.Router = (function () {
       push(slice(T.e, best.end === T.e.a ? 0 : T.e.len, T.off), T.e.name, T.e.kind, T.e.covered);
     }
 
-    // nối điểm thật với điểm bám trên đường
+    // nối điểm thật với điểm bám trên đường (tách riêng đoạn dẫn vào cửa để bản đồ vẽ nét đứt mảnh, không cắt ngang tòa nhà)
     const a0 = toXY(from), b0 = toXY(to);
-    if (S.d > 3) parts.unshift({ name: '', kind: 'f', covered: false, len: S.d, pts: [a0, S.pt] });
-    if (T.d > 3) parts.push({ name: '', kind: 'f', covered: false, len: T.d, pts: [T.pt, b0] });
+    const accessStart = S.d > 3 ? [toLL(a0), toLL(S.pt)] : null;
+    const accessEnd = T.d > 3 ? [toLL(T.pt), toLL(b0)] : null;
 
-    const pts = [];
-    let meters = 0, coveredMeters = 0;
+    const walkPts = [];
+    let walkMeters = 0, effMeters = 0, coveredMeters = 0;
     for (const p of parts) {
-      meters += p.len;
+      walkMeters += p.len;
+      effMeters += p.len * (p.kind === 's' ? 1.3 : 1);
       if (p.covered) coveredMeters += p.len;
       for (const q of p.pts) {
-        const last = pts[pts.length - 1];
-        if (!last || Math.hypot(last[0] - q[0], last[1] - q[1]) > 0.3) pts.push(q);
+        const last = walkPts[walkPts.length - 1];
+        if (!last || Math.hypot(last[0] - q[0], last[1] - q[1]) > 0.3) walkPts.push(q);
       }
     }
-    return { coords: pts.map(toLL), meters, coveredMeters, parts };
+    const accessM = (S.d > 3 ? S.d : 0) + (T.d > 3 ? T.d : 0);
+    const meters = walkMeters + accessM;
+    effMeters += accessM;
+    const walkCoords = walkPts.map(toLL);
+    const coords = (accessStart ? [accessStart[0]] : []).concat(walkCoords, accessEnd ? [accessEnd[1]] : []);
+    return { coords, walkCoords, accessStart, accessEnd, meters, effMeters, coveredMeters, parts };
+  }
+
+  /** Chạy Dijkstra 1 lần từ `origin` để tính quãng đường đi bộ thật (m) tới TOÀN BỘ điểm trong khuôn viên (~1–2 ms).
+   *  Giúp danh sách, chi tiết, quy tắc w ≤ T/2 và nút Chỉ đường hiển thị khớp 100% cùng một đường đi bộ! */
+  function distancesFrom(origin, places) {
+    const out = new Map();
+    if (!G || !origin || !inArea(origin)) return out;
+    const SS = snaps(origin);
+    if (!SS.length) return out;
+
+    const dist = new Map(), h = new Heap();
+    const seed = (node, d) => { if (!dist.has(node) || d < dist.get(node)) { dist.set(node, d); h.push(d, node); } };
+    for (const S of SS) { seed(S.e.a, S.d + S.off); seed(S.e.b, S.d + S.e.len - S.off); }
+    const done = new Set();
+    while (h.a.length) {
+      const [d, u] = h.pop();
+      if (done.has(u)) continue;
+      done.add(u);
+      for (const e of G.adj.get(u) || []) {
+        const v = e.a === u ? e.b : e.a;
+        const nd = d + e.len * (e.kind === 's' ? 1.3 : 1);
+        if (!dist.has(v) || nd < dist.get(v)) { dist.set(v, nd); h.push(nd, v); }
+      }
+    }
+
+    const ox = toXY(origin);
+    for (const p of places) {
+      if (!p || !inArea(p)) continue;
+      const px = toXY(p);
+      const straight = Math.hypot(px[0] - ox[0], px[1] - ox[1]);
+      if (straight < 25) { out.set(p.id, { meters: straight, effMeters: straight }); continue; }
+      const TT = snaps(p);
+      if (!TT.length) continue;
+      let best = Infinity;
+      for (const S of SS) for (const T of TT) {
+        if (S.e !== T.e) continue;
+        const c = S.d + Math.abs(S.off - T.off) + T.d;
+        if (c < best) best = c;
+      }
+      for (const T of TT) {
+        const da = dist.get(T.e.a), db = dist.get(T.e.b);
+        if (da != null) { const c = da + T.off + T.d; if (c < best) best = c; }
+        if (db != null) { const c = db + (T.e.len - T.off) + T.d; if (c < best) best = c; }
+      }
+      if (Number.isFinite(best)) out.set(p.id, { meters: best, effMeters: best });
+    }
+    return out;
+  }
+
+  /** Quy đổi quãng đường đi bộ thật (m) sang số phút đi bộ thống nhất cho toàn bộ ứng dụng. */
+  function walkMin(meters, effMeters, speed) {
+    const m = Number(meters) || 0;
+    if (m < 35) return 0;
+    const eff = Number(effMeters) || m;
+    return Math.max(1, Math.round(eff / (speed || 75)));
   }
 
   /** Tuyến kết hợp khi OSRM lỗi mạng và 1 điểm trong trường, 1 điểm ngoài trường:
@@ -311,5 +372,5 @@ window.Router = (function () {
     });
   }
 
-  return { ready, inArea, route, routeHybrid, steps };
+  return { ready, inArea, route, routeHybrid, distancesFrom, walkMin, steps };
 })();

@@ -3,3 +3,8 @@
 node_modules/
 .DS_Store
 Thumbs.db
+.env
+data/
+*.db
+*.db-wal
+*.db-shm

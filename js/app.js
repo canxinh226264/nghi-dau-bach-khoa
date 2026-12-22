@@ -13,6 +13,7 @@
   const RV = window.Reviews;
   const Router = window.Router;
   const svg = window.ICONS.svg;
+  const I = window.I18N, tr = I.t;            // tr('chữ Việt {0}', x): dịch theo ngôn ngữ đang chọn (js/i18n.js)
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const mqMobile = matchMedia('(max-width: 760px)');
@@ -33,24 +34,26 @@
     return 2 * R * Math.asin(Math.sqrt(x));
   }
   const walkMin = (m) => (m < 40 ? 0 : Math.max(1, Math.ceil((m * D.walk.detour) / D.walk.speed)));
-  const fmtDist = (m) => (m < 1000 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km');
-  const fmtMin = (x) => (Number.isInteger(x) ? String(x) : x.toFixed(1).replace('.', ','));
+  const dec = (x) => (I.lang === 'ja' ? x : x.replace('.', ','));   // dấu thập phân
+  const mn = (x) => tr('{0}\'', x);                                  // 15 → 15' / 15分
+  const fmtDist = (m) => (m < 1000 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : dec((m / 1000).toFixed(1)) + ' km');
+  const fmtMin = (x) => (Number.isInteger(x) ? String(x) : dec(x.toFixed(1)));
   const fmtClock = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  const fmtAvg = (v) => v.toFixed(1).replace('.', ',');
+  const fmtAvg = (v) => dec(v.toFixed(1));
   const addMin = (d, m) => new Date(d.getTime() + m * 60000);
   function timeAgo(t) {
     const m = Math.round((Date.now() - t) / 60000);
-    if (m < 1) return 'vừa xong';
-    if (m < 60) return m + ' phút trước';
+    if (m < 1) return tr('vừa xong');
+    if (m < 60) return tr('{0} phút trước', m);
     const h = Math.round(m / 60);
-    if (h < 24) return h + ' giờ trước';
+    if (h < 24) return tr('{0} giờ trước', h);
     const d = Math.round(h / 24);
-    return d < 30 ? d + ' ngày trước' : new Date(t).toLocaleDateString('vi-VN');
+    return d < 30 ? tr('{0} ngày trước', d) : new Date(t).toLocaleDateString(I.lang === 'ja' ? 'ja-JP' : 'vi-VN');
   }
-  const fmtDate = (iso) => { const p = String(iso).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso; };
+  const fmtDate = (iso) => { const p = String(iso).split('-'); return p.length !== 3 ? iso : I.lang === 'ja' ? p.join('/') : p[2] + '/' + p[1] + '/' + p[0]; };
   function starsHTML(v, big) {
     const pct = clamp((v / 5) * 100, 0, 100);
-    return '<span class="stars' + (big ? ' is-big' : '') + '" aria-label="' + fmtAvg(v) + ' trên 5 sao">' +
+    return '<span class="stars' + (big ? ' is-big' : '') + '" aria-label="' + tr('{0} trên 5 sao', fmtAvg(v)) + '">' +
       '<span class="stars-on" style="width:' + pct + '%">★★★★★</span>★★★★★</span>';
   }
 
@@ -59,7 +62,7 @@
   const dormById = new Map(D.dorms.map((d) => [d.id, d]));
   const kindOf = (p) => D.kinds[p.kind] || D.kinds.hall;
   const filterById = Object.fromEntries(SP.FILTERS.map((f) => [f.id, f]));
-  const CROWD_LABEL = SP.LABEL.crowd;
+  const crowdL = (lv) => tr(SP.LABEL.crowd[lv]);
   const landmarks = D.places.map((p) => ({ name: p.short || p.name, lat: p.lat, lng: p.lng }));
 
   /* ── trạng thái ────────────────────────────────────── */
@@ -102,7 +105,7 @@
     resTitle: $('#resTitle'), resSub: $('#resSub'), filters: $('#filters'), sort: $('#sort'),
     q: $('#q'), advice: $('#advice'), list: $('#list'),
     mapCtrl: $('#mapCtrl'), zIn: $('#zIn'), zOut: $('#zOut'), cHome: $('#cHome'), cMe: $('#cMe'), cSwarm: $('#cSwarm'),
-    btnMin: $('#btnMin'), fab: $('#fab'), fabCount: $('#fabCount'),
+    btnMin: $('#btnMin'), btnLang: $('#btnLang'), fab: $('#fab'), fabCount: $('#fabCount'),
     routeChip: $('#routeChip'), routeChipMain: $('#routeChipMain'), routeChipX: $('#routeChipX'),
     pickBanner: $('#pickBanner'), pickCancel: $('#pickCancel'), toast: $('#toast'), swarm: $('#swarm'),
     ask: $('#ask'), offline: $('#offline'), modal: $('#modal'), modalCard: $('#modalCard'),
@@ -111,20 +114,13 @@
   $$('[data-icon]').forEach((el) => { el.innerHTML = svg(el.dataset.icon); });
 
   /* ── Swarm ─────────────────────────────────────────────
-   * Theo phỏng vấn (6/13 thấy lag, 2/13 thấy con trỏ che nội dung):
-   *  - điện thoại: mặc định TẮT
-   *  - máy tính: chỉ chạy đoạn mở màn ở lần mở trang đầu tiên, sau đó tự tắt
-   *  - thao tác (đổi thời gian, nhu cầu…) cập nhật ngay, không "dựng lại" bằng con trỏ
-   *  - ai thích thì bấm ✦ để bật lại đầy đủ như cũ */
+   * Luôn TẮT khi vào app (cả điện thoại lẫn máy tính), kể cả lần trước đã bật.
+   * Ai thích thì bấm ✦ để bật đầy đủ trong lần dùng này. */
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const coarse = matchMedia('(hover: none), (pointer: coarse)').matches;
-  const swarmPref = store.get('swarm', null);           // null = chưa tự chọn
-  const autoIntro = swarmPref === null && !isMobile() && !coarse && !reduceMotion && !store.get('introSeen', false);
-  let fullFx = swarmPref === true;                       // dựng lại theo từng thao tác
   const swarm = new window.Swarm(els.swarm, {
-    enabled: fullFx || autoIntro,
+    enabled: false,
     center: () => visibleCenter(),
-    hidden: '.is-min, .is-unbuilt',
+    hidden: '.is-min',
     avoidEl: els.panel,
   });
   function syncSwarmBtn() {
@@ -142,6 +138,7 @@
   // Nền bản đồ OpenStreetMap (chế độ tối: đảo màu bằng CSS, xem .leaflet-tile-pane trong style.css)
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
+    updateWhenZooming: false,          // không tải ô của các mức zoom trung gian khi đang bay / thu phóng
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
   }).addTo(map);
 
@@ -206,11 +203,11 @@
   const section = (el) => (el && el.closest('[data-build]')) || el;
   function rbEl(el, label, o) {
     if (!el) return null;
-    return Object.assign({ el, label: label || labelOf(el), delay: 60 }, o);
+    return Object.assign({ el, label: tr(label) || labelOf(el), delay: 60 }, o);
   }
   function rbMap(label) {
     return {
-      key: 'map', label: label || 'Bản đồ', veil: 0.45, tone: 'var(--bg)', delay: 60,
+      key: 'map', label: tr(label || 'Bản đồ'), veil: 0.45, tone: 'var(--bg)', delay: 60,
       rect: () => {
         const i = insets(), m = 20;
         return { left: i.l + m, top: i.t + m, right: innerWidth - i.r - m, bottom: innerHeight - i.b - m };
@@ -219,11 +216,11 @@
   }
   const clip = (t) => { if (t && t.el && !t.clipEl && els.scroll.contains(t.el)) t.clipEl = els.scroll; return t; };
   function rb() {
-    if (!swarm.enabled || !fullFx) return;
+    if (!swarm.enabled) return;
     swarm.rebuild(Array.prototype.filter.call(arguments, Boolean).map(clip));
   }
   function rbWaves(waves) {
-    if (!swarm.enabled || !fullFx) return;
+    if (!swarm.enabled) return;
     swarm.rebuildWaves(waves.map((w) => w.filter(Boolean).map(clip)));
   }
   function rbPanelWaves() {
@@ -245,12 +242,21 @@
   }
 
   /* ── vị trí hiện tại, lớp tiếp theo & KTX ──────────── */
+  // nhãn của điểm tự chọn / GPS: ghép lúc hiển thị để đổi ngôn ngữ là đổi theo
+  function customLabel() {
+    const c = state.custom, base = tr(c.src === 'gps' ? 'Vị trí hiện tại' : 'Điểm đã chọn');
+    return c.near ? tr('{0} · gần {1}', base, tr(c.near)) : base;
+  }
+  function customShort() {
+    const c = state.custom;
+    return c.near ? tr('gần {0}', tr(c.near)) : tr(c.src === 'gps' ? 'vị trí hiện tại' : 'điểm đã chọn');
+  }
   function getOrigin() {
     if (state.originId === 'custom' && state.custom) {
-      return { id: 'custom', name: state.custom.label, short: state.custom.short, lat: state.custom.lat, lng: state.custom.lng, isCustom: true };
+      return { id: 'custom', name: customLabel(), short: customShort(), lat: state.custom.lat, lng: state.custom.lng, isCustom: true };
     }
     const p = placeById.get(state.originId) || dormById.get(state.originId) || placeById.get('D3');
-    return { id: p.id, name: p.name, short: p.short || p.name, lat: p.lat, lng: p.lng };
+    return { id: p.id, name: tr(p.name), short: tr(p.short || p.name), lat: p.lat, lng: p.lng };
   }
 
   /** lớp tiếp theo: null = quay lại chỗ cũ */
@@ -259,18 +265,18 @@
     const p = placeById.get(state.nextId);
     if (!p) return null;
     const room = state.room.trim();
-    const short = p.short || p.name;
+    const short = tr(p.short || p.name);
     let label = short;
-    if (room) label = norm(room).startsWith(norm(p.id)) ? room.toUpperCase() : short + ' · phòng ' + room;
-    return { id: p.id, name: p.name, short, label, lat: p.lat, lng: p.lng };
+    if (room) label = norm(room).startsWith(norm(p.id)) ? room.toUpperCase() : tr('{0} · phòng {1}', short, room);
+    return { id: p.id, name: tr(p.name), short, label, lat: p.lat, lng: p.lng };
   }
 
   function myDormPlace() {
     const d = dormById.get(state.ktxId) || D.dorms[0];
     return {
-      id: 'my-dorm', kind: 'dorm', name: 'Phòng KTX ' + d.code + ' của bạn', short: 'Phòng ' + d.code,
+      id: 'my-dorm', kind: 'dorm', name: tr('Phòng KTX {0} của bạn', d.code), short: tr('Phòng {0}', d.code),
       lat: d.lat, lng: d.lng, needs: ['quiet', 'work'], area: 'campus',
-      desc: 'Về phòng ở ' + d.name + ' để nghỉ trưa, chợp mắt, cất đồ hoặc thay đồ. Thời gian đã tính cả đi về tòa ' + d.code + ' và quay lại.',
+      desc: tr('Về phòng ở {0} để nghỉ trưa, chợp mắt, cất đồ hoặc thay đồ. Thời gian đã tính cả đi về tòa {1} và quay lại.', tr(d.name), d.code),
       tip: 'Nếu ngủ trưa, hãy đặt báo thức sớm hơn giờ phải rời phòng vài phút.',
     };
   }
@@ -279,19 +285,19 @@
   function herePlace(o, nx) {
     if (nx && distM(o, nx) >= 40) {
       return {
-        id: '__here', kind: 'here', name: 'Tới lớp sớm, nghỉ ở ' + nx.short, short: 'Nghỉ ở ' + nx.short,
+        id: '__here', kind: 'here', name: tr('Tới lớp sớm, nghỉ ở {0}', nx.short), short: tr('Nghỉ ở {0}', nx.short),
         lat: nx.lat, lng: nx.lng, needs: ['quiet'], toNext: true,
-        desc: 'Thời gian quá ngắn để đi đâu thêm. Đi thẳng tới ' + nx.label + ', ngồi ở sảnh hoặc hành lang, uống nước và thả lỏng tới giờ vào lớp.',
+        desc: tr('Thời gian quá ngắn để đi đâu thêm. Đi thẳng tới {0}, ngồi ở sảnh hoặc hành lang, uống nước và thả lỏng tới giờ vào lớp.', nx.label),
         tip: 'Đứng dậy vươn vai, nhìn ra xa 20 giây để mắt đỡ mỏi.',
       };
     }
     return {
       id: '__here', kind: 'here',
-      name: o.isCustom ? 'Nghỉ ngay tại chỗ' : 'Nghỉ ngay tại ' + o.name,
+      name: o.isCustom ? tr('Nghỉ ngay tại chỗ') : tr('Nghỉ ngay tại {0}', o.name),
       short: 'Tại chỗ', lat: o.lat, lng: o.lng, needs: ['quiet'],
       desc: o.isCustom
-        ? 'Thời gian quá ngắn để đi đâu xa. Tìm một chỗ ngồi gần nhất, uống nước, nhắm mắt thư giãn vài phút.'
-        : 'Thời gian quá ngắn để đi đâu xa. Ngồi lại ở sảnh, hành lang hoặc phòng học trống của ' + o.name + ', uống nước và thả lỏng vài phút.',
+        ? tr('Thời gian quá ngắn để đi đâu xa. Tìm một chỗ ngồi gần nhất, uống nước, nhắm mắt thư giãn vài phút.')
+        : tr('Thời gian quá ngắn để đi đâu xa. Ngồi lại ở sảnh, hành lang hoặc phòng học trống của {0}, uống nước và thả lỏng vài phút.', o.name),
       tip: 'Đứng dậy vươn vai, nhìn ra xa 20 giây để mắt đỡ mỏi.',
     };
   }
@@ -314,6 +320,15 @@
     if (c) return c.level;
     const inf = SP.info(p);
     return inf.crowd ? inf.crowd[SP.slotOf(new Date())] || 2 : 2;
+  }
+
+  const searchKeys = new Map();
+  function searchKey(p) {
+    const vi = [p.name, p.short || '', kindOf(p).label];
+    const raw = (I.lang === 'vi' ? vi : vi.concat(vi.map((x) => tr(x)))).join(' ');   // tiếng Nhật: tìm được bằng cả hai tên
+    let k = searchKeys.get(raw);
+    if (k == null) { k = norm(raw); searchKeys.set(raw, k); }
+    return k;
   }
 
   function compute() {
@@ -349,7 +364,7 @@
       }
       if (!short) for (const n of p.needs) counts[n]++;
       if (!short && state.needs.size && !match) continue;
-      if (q && !norm(p.name + ' ' + (p.short || '') + ' ' + kindOf(p).label).includes(q)) continue;
+      if (q && !searchKey(p).includes(q)) continue;
       rows.push(Object.assign({ p, match, inf, os, planBFor: null }, mm));
     }
 
@@ -380,6 +395,7 @@
     } else {
       const S = state.sort;
       const rating = (r) => RV.summary(r.p.id);
+      const crowd = S === 'calm' ? new Map(rows.map((r) => [r.p.id, crowdLevel(r.p)])) : null;   // tính 1 lần, không tính lại mỗi phép so sánh
       rows.sort((a, b) => {
         // Khi có điểm đang đóng cửa, tự đẩy Plan B (đang mở) lên trước trong danh sách (Task A10)
         const pa = a.planBFor ? 1 : 0, pb = b.planBFor ? 1 : 0;
@@ -391,7 +407,7 @@
           const ra = rating(a), rb2 = rating(b);
           return (rb2.count ? rb2.avg : -1) - (ra.count ? ra.avg : -1) || rb2.count - ra.count || a.walk - b.walk;
         }
-        if (S === 'calm') return crowdLevel(a.p) - crowdLevel(b.p) || a.inf.noise - b.inf.noise || a.walk - b.walk;
+        if (S === 'calm') return crowd.get(a.p.id) - crowd.get(b.p.id) || a.inf.noise - b.inf.noise || a.walk - b.walk;
         return b.match - a.match || a.walk - b.walk || a.m - b.m;
       });
     }
@@ -412,17 +428,23 @@
 
   /* ── render: thời gian, nhu cầu ────────────────────── */
   const TIME_CHIPS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
-  els.tChips.innerHTML = TIME_CHIPS.map((t) => '<button type="button" class="chip" data-t="' + t + '">' + t + '\'</button>').join('');
+  function buildChoices() {
+    els.tChips.innerHTML = TIME_CHIPS.map((t) => '<button type="button" class="chip" data-t="' + t + '">' + mn(t) + '</button>').join('');
 
-  els.needs.innerHTML = D.needs.map((n) =>
-    '<button type="button" class="need" data-need="' + n.id + '" style="--c:' + n.color + '" aria-pressed="false">' +
-      '<span class="ic">' + svg(n.icon) + '</span>' +
-      '<span class="need-txt"><b>' + esc(n.label) + '</b><small>' + esc(n.hint) + '</small></span>' +
-      '<span class="cnt"></span>' +
-    '</button>').join('');
+    els.needs.innerHTML = D.needs.map((n) =>
+      '<button type="button" class="need" data-need="' + n.id + '" style="--c:' + n.color + '" aria-pressed="false">' +
+        '<span class="ic">' + svg(n.icon) + '</span>' +
+        '<span class="need-txt"><b>' + esc(tr(n.label)) + '</b><small>' + esc(tr(n.hint)) + '</small></span>' +
+        '<span class="cnt"></span>' +
+      '</button>').join('');
 
-  els.filters.innerHTML = SP.FILTERS.map((f) =>
-    '<button type="button" class="chip" data-filter="' + f.id + '" aria-pressed="false">' + esc(f.label) + '</button>').join('');
+    els.filters.innerHTML = SP.FILTERS.map((f) =>
+      '<button type="button" class="chip" data-filter="' + f.id + '" aria-pressed="false">' + esc(tr(f.label)) + '</button>').join('');
+
+    els.ktxSel.innerHTML = D.dorms.map((d) => '<option value="' + d.id + '">' + esc(tr(d.name)) + '</option>').join('');
+    els.ktxSel.value = state.ktxId;
+  }
+  buildChoices();
   els.sort.value = state.sort;
 
   function renderTime() {
@@ -432,11 +454,11 @@
     els.tRange.style.setProperty('--p', ((Math.min(T, 180) - 1) / 179) * 100 + '%');
     $$('.chip', els.tChips).forEach((c) => c.classList.toggle('is-on', Number(c.dataset.t) === T));
     if (state.short) {
-      els.ruleNote.textContent = '< ' + D.shortBreak + '\' · mua nước / nghỉ tại chỗ';
+      els.ruleNote.textContent = tr('< {0} · mua nước / nghỉ tại chỗ', mn(D.shortBreak));
       els.ruleNote.classList.add('is-warn');
     } else {
       const half = fmtMin(T / 2);
-      els.ruleNote.textContent = 'đi + về ≤ ' + half + '\' · nghỉ ≥ ' + half + '\'';
+      els.ruleNote.textContent = tr('đi + về ≤ {0} · nghỉ ≥ {0}', mn(half));
       els.ruleNote.classList.remove('is-warn');
     }
   }
@@ -467,17 +489,17 @@
   function crowdBadge(p, compact) {
     const c = RV.crowdNow(p.id);
     if (c) {
-      const ago = c.minsAgo ? c.minsAgo + (compact ? '\' trước' : ' phút trước') : 'vừa xong';
-      return '<span class="crowd-b lv-' + c.level + '" title="' + c.n + ' lượt báo trong 60 phút">' +
-        '<i></i>' + CROWD_LABEL[c.level] + ' · ' + ago + '</span>';
+      const ago = c.minsAgo ? tr(compact ? '{0}\' trước' : '{0} phút trước', c.minsAgo) : tr('vừa xong');
+      return '<span class="crowd-b lv-' + c.level + '" title="' + tr('{0} lượt báo trong 60 phút', c.n) + '">' +
+        '<i></i>' + crowdL(c.level) + ' · ' + ago + '</span>';
     }
     // Không có báo cáo trong 60 phút: dùng mức đông khảo sát của Team A, ghi rõ "theo khảo sát" (Task B8)
     const inf = SP.info(p);
     const slot = SP.slotOf(new Date());
     const lv = inf.crowd && inf.crowd[slot];
     if (!lv) return '';
-    return '<span class="crowd-b lv-' + lv + ' is-survey" title="Mức đông thường gặp vào ' + SP.SLOT_LABEL[slot] + ' (dữ liệu khảo sát)">' +
-      '<i></i>' + CROWD_LABEL[lv] + ' · theo khảo sát</span>';
+    return '<span class="crowd-b lv-' + lv + ' is-survey" title="' + tr('Mức đông thường gặp vào {0} (dữ liệu khảo sát)', tr(SP.SLOT_LABEL[slot])) + '">' +
+      '<i></i>' + crowdL(lv) + ' · ' + tr('theo khảo sát') + '</span>';
   }
   function ratingBadge(p) {
     const s = RV.summary(p.id);
@@ -487,66 +509,66 @@
   function cardHTML(r) {
     const p = r.p, k = kindOf(p), nx = getNext();
     const shown = state.needs.size && !state.short ? p.needs.filter((n) => state.needs.has(n)) : p.needs;
-    const tags = shown.map((n) => '<span class="tg" style="--c:' + needById[n].color + '">' + esc(needById[n].label) + '</span>').join('');
+    const tags = shown.map((n) => '<span class="tg" style="--c:' + needById[n].color + '">' + esc(tr(needById[n].label)) + '</span>').join('');
     // Task A2: hiện rõ "đi X' → nghỉ Y' → về lớp Z'" trên mỗi thẻ kết quả
     let flowTxt;
-    if (p.id === '__here') flowTxt = r.go ? 'đi ' + r.go + '\' → nghỉ ' + r.rest + '\'' : 'tại chỗ · nghỉ ' + r.rest + '\'';
-    else if (nx) flowTxt = 'đi ' + r.go + '\' → nghỉ ' + r.rest + '\' → về lớp ' + r.back + '\'';
-    else flowTxt = r.go === 0 ? 'tại chỗ · nghỉ ' + r.rest + '\'' : 'đi ' + r.go + '\' → nghỉ ' + r.rest + '\' → về ' + r.back + '\'';
+    if (p.id === '__here') flowTxt = r.go ? tr('đi {0} → nghỉ {1}', mn(r.go), mn(r.rest)) : tr('tại chỗ · nghỉ {0}', mn(r.rest));
+    else if (nx) flowTxt = tr('đi {0} → nghỉ {1} → về lớp {2}', mn(r.go), mn(r.rest), mn(r.back));
+    else flowTxt = r.go === 0 ? tr('tại chỗ · nghỉ {0}', mn(r.rest)) : tr('đi {0} → nghỉ {1} → về {2}', mn(r.go), mn(r.rest), mn(r.back));
     const active = p.id === state.selected ? ' is-active' : '';
-    const cost = p.id === '__here' ? '' : r.inf.cond === 'free' || r.inf.cond === 'card' ? 'Miễn phí' : '';
-    const planBTag = r.planBFor ? '<span class="planb-chip">Plan B thay cho ' + esc(r.planBFor) + '</span>' : '';
+    const cost = p.id === '__here' ? '' : r.inf.cond === 'free' || r.inf.cond === 'card' ? tr('Miễn phí') : '';
+    const planBTag = r.planBFor ? '<span class="planb-chip">' + esc(tr('Plan B thay cho {0}', tr(r.planBFor))) + '</span>' : '';
     const quickGo = p.id === '__here' && r.walk === 0 ? '' :
-      '<button type="button" class="card-go" data-act="quick-route" data-id="' + esc(p.id) + '" aria-label="Chỉ đường tới ' + esc(p.name) + '" title="Chỉ đường ngay (1 chạm)">' + svg('nav') + '</button>';
+      '<button type="button" class="card-go" data-act="quick-route" data-id="' + esc(p.id) + '" aria-label="' + esc(tr('Chỉ đường tới {0}', tr(p.name))) + '" title="' + tr('Chỉ đường ngay (1 chạm)') + '">' + svg('nav') + '</button>';
     return '<li class="card-row">' +
       '<button type="button" class="card' + active + '" data-id="' + esc(p.id) + '" style="--c:' + k.color + '">' +
         '<span class="pin">' + svg(k.icon) + '</span>' +
         '<span class="card-main">' +
-          '<span class="card-title">' + esc(p.name) + '</span>' +
-          '<span class="card-sub">' + esc(k.label) + (r.m && p.id !== '__here' ? ' · ' + fmtDist(r.m) : '') + (cost ? ' · ' + cost : '') + '</span>' +
+          '<span class="card-title">' + esc(tr(p.name)) + '</span>' +
+          '<span class="card-sub">' + esc(tr(k.label)) + (r.m && p.id !== '__here' ? ' · ' + fmtDist(r.m) : '') + (cost ? ' · ' + cost : '') + '</span>' +
           '<span class="card-flow">' + svg('walk') + flowTxt + '</span>' +
           '<span class="tgs">' + planBTag + ratingBadge(p) + crowdBadge(p, true) + tags + '</span>' +
         '</span>' +
-        '<span class="card-time"><b>' + r.rest + '\'</b><small>nghỉ</small></span>' +
+        '<span class="card-time"><b>' + mn(r.rest) + '</b><small>' + tr('nghỉ') + '</small></span>' +
       '</button>' + quickGo + '</li>';
   }
 
   let lastListSig = '';
   function renderList(force) {
     const rows = state.results, n = rows.length, o = getOrigin(), nx = getNext();
-    const route = 'từ ' + o.short + (nx ? ' → lớp ' + nx.label : '');
+    const route = nx ? tr('từ {0} → lớp {1}', o.short, nx.label) : tr('từ {0}', o.short);
     if (state.short) {
       const drinks = rows.filter((r) => r.p.id !== '__here').length;
-      els.resTitle.textContent = 'Gợi ý cho ' + state.T + ' phút';
+      els.resTitle.textContent = tr('Gợi ý cho {0} phút', state.T);
       els.resSub.textContent = route;
       els.advice.innerHTML =
         '<div class="advice"><i>' + svg('warn') + '</i><div>' +
-          '<b>Chỉ có ' + state.T + ' phút — đừng đi xa</b>' +
+          '<b>' + tr('Chỉ có {0} phút — đừng đi xa', state.T) + '</b>' +
           '<p>' + (nx && distM(o, nx) >= 40
-            ? 'Nên đi thẳng tới ' + esc(nx.label) + ' rồi nghỉ ở đó' + (drinks ? ', hoặc tạt qua mua nước nếu kịp.' : '.')
+            ? tr(drinks ? 'Nên đi thẳng tới {0} rồi nghỉ ở đó, hoặc tạt qua mua nước nếu kịp.' : 'Nên đi thẳng tới {0} rồi nghỉ ở đó.', esc(nx.label))
             : drinks
-              ? 'Nên mua nước ở điểm gần nhất rồi quay lại, hoặc nghỉ ngay tại ' + esc(o.short) + '.'
-              : 'Không có điểm mua nước nào đủ gần để đi và về kịp. Nghỉ ngay tại ' + esc(o.short) + ' là hợp lý nhất.') +
+              ? tr('Nên mua nước ở điểm gần nhất rồi quay lại, hoặc nghỉ ngay tại {0}.', esc(o.short))
+              : tr('Không có điểm mua nước nào đủ gần để đi và về kịp. Nghỉ ngay tại {0} là hợp lý nhất.', esc(o.short))) +
           '</p></div></div>';
     } else {
       els.advice.innerHTML = '';
-      els.resTitle.textContent = n ? n + ' nơi phù hợp' : 'Chưa có nơi phù hợp';
+      els.resTitle.textContent = n ? tr('{0} nơi phù hợp', n) : tr('Chưa có nơi phù hợp');
       els.resSub.textContent = route;
     }
 
     const html = !n
       ? '<li class="empty">' + svg('search') +
-          '<div>' + (state.q ? 'Không có kết quả khớp “' + esc(state.q) + '”.' :
-            'Với ' + state.T + ' phút rảnh, không có nơi nào vừa nhu cầu vừa đảm bảo nghỉ ≥ ½ thời gian.') + '</div>' +
+          '<div>' + (state.q ? tr('Không có kết quả khớp “{0}”.', esc(state.q)) :
+            tr('Với {0} phút rảnh, không có nơi nào vừa nhu cầu vừa đảm bảo nghỉ ≥ ½ thời gian.', state.T)) + '</div>' +
           '<div class="empty-actions">' +
-            (state.q ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-q">Xóa từ khóa</button>' : '') +
-            (state.needs.size ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-needs">Bỏ lọc nhu cầu</button>' : '') +
-            (state.filters.size ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-filters">Bỏ lọc nhanh</button>' : '') +
-            (TIME_CHIPS.find((t) => t > state.T) ? '<button type="button" class="btn btn-ghost btn-sm" data-act="time" data-t="' + TIME_CHIPS.find((t) => t > state.T) + '">Thử ' + TIME_CHIPS.find((t) => t > state.T) + ' phút</button>' : '') +
+            (state.q ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-q">' + tr('Xóa từ khóa') + '</button>' : '') +
+            (state.needs.size ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-needs">' + tr('Bỏ lọc nhu cầu') + '</button>' : '') +
+            (state.filters.size ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-filters">' + tr('Bỏ lọc nhanh') + '</button>' : '') +
+            (TIME_CHIPS.find((t) => t > state.T) ? '<button type="button" class="btn btn-ghost btn-sm" data-act="time" data-t="' + TIME_CHIPS.find((t) => t > state.T) + '">' + tr('Thử {0} phút', TIME_CHIPS.find((t) => t > state.T)) + '</button>' : '') +
           '</div>' +
         '</li>'
       : rows.map(cardHTML).join('') +
-        (state.closed ? '<li class="list-note">' + svg('clock') + 'Đã ẩn ' + state.closed + ' nơi đang đóng cửa lúc này (đã ưu tiên Plan B nếu có).</li>' : '');
+        (state.closed ? '<li class="list-note">' + svg('clock') + tr('Đã ẩn {0} nơi đang đóng cửa lúc này (đã ưu tiên Plan B nếu có).', state.closed) + '</li>' : '');
     // Tránh vẽ lại toàn bộ DOM danh sách khi nội dung không đổi (Task A13)
     if (force || html !== lastListSig) {
       els.list.innerHTML = html;
@@ -558,7 +580,7 @@
   /* ── render: bản đồ ────────────────────────────────── */
   function markerIcon(p, hidden, walk) {
     const k = kindOf(p);
-    const badge = walk > 0 ? '<span class="mk-min">' + walk + '\'</span>' : '';
+    const badge = walk > 0 ? '<span class="mk-min">' + mn(walk) + '</span>' : '';
     return L.divIcon({
       className: 'mk-wrap',
       html: '<div class="mk' + (hidden ? ' is-hidden' : '') + '" style="--c:' + k.color + '">' + svg(k.icon) + badge + '</div>',
@@ -566,6 +588,11 @@
     });
   }
   const mkEl = (id) => { const m = markers.get(id); const el = m && m.getElement(); return el ? el.querySelector('.mk') : null; };
+
+  function walkTip(r) {
+    const name = tr(r.p.short || r.p.name);
+    return r.walk ? tr('{0} · tổng {1} đi bộ', name, mn(r.walk)) : tr('{0} · tại chỗ', name);
+  }
 
   /** Chỉ vẽ marker nằm trong vùng bản đồ đang nhìn (Task A13) và hiện tổng phút đi bộ (Task A2). */
   function renderMarkers(animate) {
@@ -580,23 +607,26 @@
     }
     const hide = animate && swarm.enabled;
     for (const r of inViewRows) {
-      const tip = esc(r.p.short || r.p.name) + ' · ' + (r.walk ? 'tổng ' + r.walk + '\' đi bộ' : 'tại chỗ');
+      const tip = esc(walkTip(r));
       let mk = markers.get(r.p.id);
       if (!mk) {
-        mk = L.marker([r.p.lat, r.p.lng], { icon: markerIcon(r.p, hide, r.walk), riseOnHover: true, keyboard: true, alt: r.p.name });
+        mk = L.marker([r.p.lat, r.p.lng], { icon: markerIcon(r.p, hide, r.walk), riseOnHover: true, keyboard: true, alt: tr(r.p.name) });
         mk._walk = r.walk;
+        mk._tip = tip;
         mk.bindTooltip(tip, { direction: 'top', className: 'mk-tip' });
         const id = r.p.id;
         mk.on('click', () => openDetail(id));
         markersLayer.addLayer(mk);
         markers.set(id, mk);
       } else {
-        mk.setLatLng([r.p.lat, r.p.lng]);
+        const ll = mk.getLatLng();
+        if (ll.lat !== r.p.lat || ll.lng !== r.p.lng) mk.setLatLng([r.p.lat, r.p.lng]);
         if (mk._walk !== r.walk) {
           mk._walk = r.walk;
           mk.setIcon(markerIcon(r.p, false, r.walk));
+          mk._active = false;          // icon mới chưa có lớp is-active
         }
-        mk.setTooltipContent(tip);
+        if (mk._tip !== tip) { mk._tip = tip; mk.setTooltipContent(tip); }
       }
     }
     updateMarkerActive();
@@ -618,9 +648,12 @@
   }
   function updateMarkerActive() {
     for (const [id, mk] of markers) {
+      const on = id === state.selected;
+      if (!!mk._active === on) continue;
+      mk._active = on;
       const el = mkEl(id);
-      if (el) el.classList.toggle('is-active', id === state.selected);
-      mk.setZIndexOffset(id === state.selected ? 1000 : 0);
+      if (el) el.classList.toggle('is-active', on);
+      mk.setZIndexOffset(on ? 1000 : 0);
     }
   }
 
@@ -636,7 +669,7 @@
       reachCircle = L.circle(ll, { radius: 50, className: 'reach', weight: 1, interactive: false }).addTo(map);
     }
     originMarker.setLatLng(ll);
-    originMarker.setTooltipContent('Bạn ở đây · ' + esc(o.short));
+    originMarker.setTooltipContent(tr('Bạn ở đây · {0}', esc(o.short)));
     radiusCircle.setLatLng(ll);
     reachCircle.setLatLng(ll);
     const maxWalk = Math.floor(state.T / 4);
@@ -655,7 +688,7 @@
         nextMarker.bindTooltip('', { permanent: true, direction: 'right', offset: [10, -12], className: 'nx-tip' });
       }
       nextMarker.setLatLng([nx.lat, nx.lng]);
-      nextMarker.setTooltipContent('Tiết sau · ' + esc(nx.label));
+      nextMarker.setTooltipContent(tr('Tiết sau · {0}', esc(nx.label)));
     } else if (nextMarker) {
       map.removeLayer(nextMarker);
       nextMarker = null;
@@ -745,7 +778,7 @@
       const go = () => {
         top.forEach((r) => { const el = mkEl(r.p.id); if (el) el.classList.add('is-hidden'); });
         swarm.showNodes(top.map((r) => ({
-          label: (r.p.short || r.p.name) + ' · ' + (r.walk ? 'tổng ' + r.walk + '\' đi bộ' : 'tại chỗ'),
+          label: walkTip(r),
           getXY: () => nodeXY(r.p),
           onArrive: () => revealMarker(r.p.id),
         })), { origin: () => toScreen(o) });
@@ -764,44 +797,44 @@
 
   /* ── Chi tiết khu vực ──────────────────────────────── */
   function infoRow(icon, label, value, est) {
-    return '<div class="info-row">' + svg(icon) + '<span class="info-k">' + label + '</span>' +
-      '<span class="info-v">' + value + (est ? ' <em class="est" title="Chưa khảo sát thực tế">ước tính</em>' : '') + '</span></div>';
+    return '<div class="info-row">' + svg(icon) + '<span class="info-k">' + tr(label) + '</span>' +
+      '<span class="info-v">' + value + (est ? ' <em class="est" title="' + tr('Chưa khảo sát thực tế') + '">' + tr('ước tính') + '</em>' : '') + '</span></div>';
   }
 
   function infoHTML(p, inf, os) {
     if (p.id === '__here' || p.id === 'my-dorm') return '';
     const est = !inf.verified;
     const hours = inf.hours
-      ? esc(inf.hours) + (os.text ? ' · <b class="' + (os.open ? 'ok' : 'bad') + '">' + esc(os.text) + '</b>' : '') +
-        (inf.hoursSource === 'osm' ? ' <em class="est" title="Lấy từ OpenStreetMap">OSM</em>' : '')
-      : '<span class="muted">Chưa có dữ liệu</span>';
+      ? esc(tr(inf.hours)) + (os.text ? ' · <b class="' + (os.open ? 'ok' : 'bad') + '">' + esc(tr(os.text)) + '</b>' : '') +
+        (inf.hoursSource === 'osm' ? ' <em class="est" title="' + tr('Lấy từ OpenStreetMap') + '">OSM</em>' : '')
+      : '<span class="muted">' + tr('Chưa có dữ liệu') + '</span>';
     const slot = SP.slotOf(new Date());
     // Hàng chip nhanh trong hộp chi tiết (Task A9): Đang mở/Đã đóng, điều kiện, ổ điện, độ ồn, chi phí, mức đông khung giờ hiện tại
     const quickChips = [
-      os.open != null ? '<span class="ichip ' + (os.open ? 'is-ok' : 'is-bad') + '">' + esc(os.open ? 'Đang mở' : 'Đã đóng') + '</span>' : '',
-      '<span class="ichip">' + esc(SP.LABEL.cond[inf.cond] || inf.condText) + '</span>',
-      '<span class="ichip">Ổ điện: ' + esc(SP.LABEL.outlet[inf.outlet] || '—') + '</span>',
-      '<span class="ichip">Độ ồn: ' + esc(SP.LABEL.noise[inf.noise] || '—') + '</span>',
-      '<span class="ichip">' + esc(SP.costText(inf.cost)) + '</span>',
+      os.open != null ? '<span class="ichip ' + (os.open ? 'is-ok' : 'is-bad') + '">' + tr(os.open ? 'Đang mở' : 'Đã đóng') + '</span>' : '',
+      '<span class="ichip">' + esc(tr(SP.LABEL.cond[inf.cond] || inf.condText)) + '</span>',
+      '<span class="ichip">' + tr('Ổ điện: {0}', tr(SP.LABEL.outlet[inf.outlet] || '—')) + '</span>',
+      '<span class="ichip">' + tr('Độ ồn: {0}', tr(SP.LABEL.noise[inf.noise] || '—')) + '</span>',
+      '<span class="ichip">' + esc(tr(SP.costText(inf.cost))) + '</span>',
       inf.crowd && inf.crowd[slot]
-        ? '<span class="ichip lv-' + inf.crowd[slot] + '">' + esc(CROWD_LABEL[inf.crowd[slot]]) + ' (' + SP.SLOT_LABEL[slot] + ')</span>' : '',
+        ? '<span class="ichip lv-' + inf.crowd[slot] + '">' + esc(crowdL(inf.crowd[slot])) + ' (' + tr(SP.SLOT_LABEL[slot]) + ')</span>' : '',
     ].filter(Boolean).join('');
     const head = inf.verified
-      ? '<div class="src is-ok">' + svg('shield') + '<span>Đã kiểm tra ngày ' + esc(fmtDate(inf.verifiedAt)) + (inf.by ? ' · ' + esc(inf.by) : '') + '</span></div>'
-      : '<div class="src">' + svg('info') + '<span><b>Chưa kiểm tra</b> — một số thông tin đang ước tính theo loại địa điểm.</span></div>';
-    return '<div class="block"><div class="block-title">Thông tin địa điểm</div>' +
+      ? '<div class="src is-ok">' + svg('shield') + '<span>' + tr('Đã kiểm tra ngày {0}', esc(fmtDate(inf.verifiedAt))) + (inf.by ? ' · ' + esc(inf.by) : '') + '</span></div>'
+      : '<div class="src">' + svg('info') + '<span><b>' + tr('Chưa kiểm tra') + '</b> ' + tr('— một số thông tin đang ước tính theo loại địa điểm.') + '</span></div>';
+    return '<div class="block"><div class="block-title">' + tr('Thông tin địa điểm') + '</div>' +
       '<div class="info-chips">' + quickChips + '</div>' + head +
       '<div class="info-grid">' +
         infoRow('clock', 'Giờ mở cửa', hours, false) +
-        infoRow('door', 'Điều kiện', esc(inf.condText), est) +
-        infoRow('plug', 'Ổ điện', esc(SP.LABEL.outlet[inf.outlet] || '—'), est) +
-        infoRow('seat', 'Chỗ ngồi', esc(SP.LABEL.seats[inf.seats] || '—'), est) +
-        infoRow('volume', 'Độ ồn', esc(SP.LABEL.noise[inf.noise] || '—'), est) +
-        infoRow('coin', 'Chi phí', esc(SP.costText(inf.cost)), est) +
+        infoRow('door', 'Điều kiện', esc(tr(inf.condText)), est) +
+        infoRow('plug', 'Ổ điện', esc(tr(SP.LABEL.outlet[inf.outlet] || '—')), est) +
+        infoRow('seat', 'Chỗ ngồi', esc(tr(SP.LABEL.seats[inf.seats] || '—')), est) +
+        infoRow('volume', 'Độ ồn', esc(tr(SP.LABEL.noise[inf.noise] || '—')), est) +
+        infoRow('coin', 'Chi phí', esc(tr(SP.costText(inf.cost))), est) +
         (inf.crowd && inf.crowd[slot]
-          ? infoRow('users', 'Thường gặp', esc(CROWD_LABEL[inf.crowd[slot]]) + ' vào ' + SP.SLOT_LABEL[slot], false) : '') +
+          ? infoRow('users', 'Thường gặp', tr('{0} vào {1}', crowdL(inf.crowd[slot]), tr(SP.SLOT_LABEL[slot])), false) : '') +
       '</div>' +
-      (inf.note ? '<p class="desc sm">' + esc(inf.note) + '</p>' : '') +
+      (inf.note ? '<p class="desc sm">' + esc(tr(inf.note)) + '</p>' : '') +
     '</div>';
   }
 
@@ -810,12 +843,12 @@
     const b = SP.planB(p, new Date());
     if (!b) return '';
     const q = b.place, k = kindOf(q), mins = walkMin(b.m);
-    return '<div class="block"><div class="block-title">Nếu đầy / đóng cửa → Plan B</div>' +
+    return '<div class="block"><div class="block-title">' + tr('Nếu đầy / đóng cửa → Plan B') + '</div>' +
       '<button type="button" class="planb' + (os.open === false ? ' is-hot' : '') + '" data-act="planb" data-id="' + esc(q.id) + '" style="--c:' + k.color + '">' +
         '<span class="pin">' + svg(k.icon) + '</span>' +
-        '<span class="planb-main"><b>' + esc(q.name) + '</b>' +
-          '<small>' + esc(k.label) + ' · cách đây ' + fmtDist(b.m) + (mins ? ' (~' + mins + '\' đi bộ)' : ' (ngay cạnh)') + '</small>' +
-          '<small class="muted">' + (b.auto ? 'Gợi ý tự động · bấm để mở & chỉ đường' : 'Nhóm đã kiểm tra · bấm để mở & chỉ đường') + '</small>' +
+        '<span class="planb-main"><b>' + esc(tr(q.name)) + '</b>' +
+          '<small>' + tr('{0} · cách đây {1}', esc(tr(k.label)), fmtDist(b.m)) + ' ' + (mins ? tr('(~{0} đi bộ)', mn(mins)) : tr('(ngay cạnh)')) + '</small>' +
+          '<small class="muted">' + tr(b.auto ? 'Gợi ý tự động · bấm để mở & chỉ đường' : 'Nhóm đã kiểm tra · bấm để mở & chỉ đường') + '</small>' +
         '</span>' + svg('nav') +
       '</button></div>';
   }
@@ -826,18 +859,18 @@
     const inf = SP.info(p), slot = SP.slotOf(new Date());
     const typical = inf.crowd && inf.crowd[slot];
     const now = c
-      ? '<div class="crowd-now lv-' + c.level + '"><i></i><b>' + CROWD_LABEL[c.level] + ' · ' +
-          (c.minsAgo ? c.minsAgo + ' phút trước' : 'vừa xong') + '</b><span>' + c.n + ' lượt báo trong 60 phút</span></div>'
+      ? '<div class="crowd-now lv-' + c.level + '"><i></i><b>' + crowdL(c.level) + ' · ' +
+          (c.minsAgo ? tr('{0} phút trước', c.minsAgo) : tr('vừa xong')) + '</b><span>' + tr('{0} lượt báo trong 60 phút', c.n) + '</span></div>'
       : typical
-        ? '<div class="crowd-now lv-' + typical + '"><i></i><b>' + CROWD_LABEL[typical] + ' · theo khảo sát</b><span>Thường gặp vào ' + SP.SLOT_LABEL[slot] + ' (chưa có báo cáo trong 60 phút)</span></div>'
-        : '<div class="crowd-now"><i></i><b>Chưa ai báo</b><span>trong 60 phút qua</span></div>';
+        ? '<div class="crowd-now lv-' + typical + '"><i></i><b>' + crowdL(typical) + ' · ' + tr('theo khảo sát') + '</b><span>' + tr('Thường gặp vào {0} (chưa có báo cáo trong 60 phút)', tr(SP.SLOT_LABEL[slot])) + '</span></div>'
+        : '<div class="crowd-now"><i></i><b>' + tr('Chưa ai báo') + '</b><span>' + tr('trong 60 phút qua') + '</span></div>';
     const can = RV.canCrowd(p.id);
     const ask = can.ok
-      ? '<div class="crowd-ask"><span>Bạn đang ở đây? Báo nhanh bằng 1 chạm:</span>' +
-          [1, 2, 3].map((l) => '<button type="button" class="chip lv-' + l + '" data-act="crowd" data-level="' + l + '">' + CROWD_LABEL[l] + '</button>').join('') +
+      ? '<div class="crowd-ask"><span>' + tr('Bạn đang ở đây? Báo nhanh bằng 1 chạm:') + '</span>' +
+          [1, 2, 3].map((l) => '<button type="button" class="chip lv-' + l + '" data-act="crowd" data-level="' + l + '">' + crowdL(l) + '</button>').join('') +
         '</div>'
-      : '<div class="crowd-ask is-done">' + svg('check') + '<span>Cảm ơn! Bạn đã báo “' + CROWD_LABEL[can.level] + '” — báo lại sau ' + can.waitMin + ' phút.</span></div>';
-    return '<div class="block" id="crowd-now"><div class="block-title">Mức đông lúc này</div>' + now + ask + '</div>';
+      : '<div class="crowd-ask is-done">' + svg('check') + '<span>' + tr('Cảm ơn! Bạn đã báo “{0}” — báo lại sau {1} phút.', crowdL(can.level), can.waitMin) + '</span></div>';
+    return '<div class="block" id="crowd-now"><div class="block-title">' + tr('Mức đông lúc này') + '</div>' + now + ask + '</div>';
   }
 
   function reviewsHTML(p) {
@@ -850,39 +883,39 @@
     const items = shown.map((r) => {
       const mine = r.uid === RV.uid;
       const isSeed = r.author === 'Nhóm khảo sát';
-      const who = mine ? 'Bạn' : isSeed ? '<span class="rv-author-seed">Nhóm khảo sát</span>' : esc(r.author || 'Ẩn danh');
+      const who = mine ? tr('Bạn') : isSeed ? '<span class="rv-author-seed">' + tr('Nhóm khảo sát') + '</span>' : esc(r.author || tr('Ẩn danh'));
       const remotePhoto = r.photo && /^https?:\/\//i.test(r.photo);
       const photoEl = r.photo
         ? (isOff && remotePhoto
-            ? '<div class="rv-photo-off">' + svg('wifiOff') + 'Ảnh đánh giá sẽ tải khi có mạng</div>'
-            : '<button type="button" class="rv-photo" data-act="photo" data-src="' + esc(r.photo) + '" aria-label="Xem ảnh lớn"><img src="' + esc(r.photo) + '" alt="Ảnh đánh giá" loading="lazy" decoding="async"></button>')
+            ? '<div class="rv-photo-off">' + svg('wifiOff') + tr('Ảnh đánh giá sẽ tải khi có mạng') + '</div>'
+            : '<button type="button" class="rv-photo" data-act="photo" data-src="' + esc(r.photo) + '" aria-label="' + tr('Xem ảnh lớn') + '"><img src="' + esc(r.photo) + '" alt="' + tr('Ảnh đánh giá') + '" loading="lazy" decoding="async"></button>')
         : '';
       return '<li class="rv">' +
         '<div class="rv-top">' + starsHTML(r.rating) + '<span class="rv-meta">' + who + ' · ' + esc(timeAgo(r.t)) + '</span></div>' +
         (r.tags.length || r.crowd ? '<div class="rv-tags">' +
-          (r.crowd ? '<span class="crowd-b lv-' + r.crowd + '"><i></i>Lúc đó: ' + CROWD_LABEL[r.crowd] + '</span>' : '') +
-          r.tags.map((t) => '<span class="tg">' + esc(t) + '</span>').join('') + '</div>' : '') +
-        (r.comment ? '<p class="rv-text">' + esc(r.comment) + '</p>' : '') +
+          (r.crowd ? '<span class="crowd-b lv-' + r.crowd + '"><i></i>' + tr('Lúc đó: {0}', crowdL(r.crowd)) + '</span>' : '') +
+          r.tags.map((x) => '<span class="tg">' + esc(tr(x)) + '</span>').join('') + '</div>' : '') +
+        (r.comment ? '<p class="rv-text">' + esc(isSeed ? tr(r.comment) : r.comment) + '</p>' : '') +
         photoEl +
-        (mine ? '' : '<button type="button" class="link rv-flag" data-act="flag" data-id="' + esc(r.id) + '">Báo cáo</button>') +
+        (mine ? '' : '<button type="button" class="link rv-flag" data-act="flag" data-id="' + esc(r.id) + '">' + tr('Báo cáo') + '</button>') +
       '</li>';
     }).join('');
     const mode = isOff
-      ? '<p class="mode-note">' + svg('wifiOff') + 'Đang ngoại tuyến — đánh giá mới và ảnh từ máy chủ sẽ tải khi có mạng.</p>'
+      ? '<p class="mode-note">' + svg('wifiOff') + tr('Đang ngoại tuyến — đánh giá mới và ảnh từ máy chủ sẽ tải khi có mạng.') + '</p>'
       : RV.mode === 'local'
-        ? '<p class="mode-note">' + svg('info') + (RV.error ? esc(RV.error) : 'Bản chạy thử: đánh giá mới của bạn lưu trên máy này (kèm đánh giá khởi tạo của Nhóm khảo sát).') + '</p>'
+        ? '<p class="mode-note">' + svg('info') + esc(tr(RV.error || 'Bản chạy thử: đánh giá mới của bạn lưu trên máy này (kèm đánh giá khởi tạo của Nhóm khảo sát).')) + '</p>'
         : '';
-    return '<div class="block" id="reviews"><div class="block-title">Đánh giá</div>' +
+    return '<div class="block" id="reviews"><div class="block-title">' + tr('Đánh giá') + '</div>' +
       '<div class="rv-head">' +
         (s.count
-          ? '<div class="rv-score"><b>' + fmtAvg(s.avg) + '</b>' + starsHTML(s.avg, true) + '<small>' + s.count + ' đánh giá</small></div>'
-          : '<div class="rv-score is-empty">Chưa có đánh giá — hãy là người đầu tiên.</div>') +
+          ? '<div class="rv-score"><b>' + fmtAvg(s.avg) + '</b>' + starsHTML(s.avg, true) + '<small>' + tr('{0} đánh giá', s.count) + '</small></div>'
+          : '<div class="rv-score is-empty">' + tr('Chưa có đánh giá — hãy là người đầu tiên.') + '</div>') +
         (can.ok
-          ? '<button type="button" class="btn btn-ghost btn-sm" data-act="write">' + svg('star') + 'Viết đánh giá</button>'
-          : '<span class="muted sm">Hôm nay bạn đã đánh giá</span>') +
+          ? '<button type="button" class="btn btn-ghost btn-sm" data-act="write">' + svg('star') + tr('Viết đánh giá') + '</button>'
+          : '<span class="muted sm">' + tr('Hôm nay bạn đã đánh giá') + '</span>') +
       '</div>' + mode +
       (items ? '<ul class="rv-list">' + items + '</ul>' : '') +
-      (all.length > shown.length ? '<button type="button" class="btn btn-ghost btn-sm more" data-act="more">Xem thêm ' + (all.length - shown.length) + ' đánh giá</button>' : '') +
+      (all.length > shown.length ? '<button type="button" class="btn btn-ghost btn-sm more" data-act="more">' + tr('Xem thêm {0} đánh giá', all.length - shown.length) + '</button>' : '') +
     '</div>';
   }
 
@@ -894,49 +927,50 @@
     const fits = r.fits && r.walk <= T / 2;
     const backTo = nx ? nx.label : o.short;
     const tags = p.needs.map((n) =>
-      '<span class="tag' + (state.needs.has(n) ? ' is-on' : '') + '" style="--c:' + needById[n].color + '">' + svg(needById[n].icon) + esc(needById[n].label) + '</span>').join('');
+      '<span class="tag' + (state.needs.has(n) ? ' is-on' : '') + '" style="--c:' + needById[n].color + '">' + svg(needById[n].icon) + esc(tr(needById[n].label)) + '</span>').join('');
     const segW = (v) => 'flex:' + Math.max(v, 0.0001) + ' 1 0';
     const bar = r.walk === 0
-      ? '<div class="timebar"><div class="seg seg-rest" style="flex:1"><b>' + T + '\'</b>nghỉ tại chỗ</div></div>'
+      ? '<div class="timebar"><div class="seg seg-rest" style="flex:1"><b>' + mn(T) + '</b>' + tr('nghỉ tại chỗ') + '</div></div>'
       : '<div class="timebar">' +
-          '<div class="seg seg-walk" style="' + segW(r.go) + '"><b>' + r.go + '\'</b>đi</div>' +
-          '<div class="seg seg-rest' + (fits ? '' : ' is-bad') + '" style="' + segW(Math.max(rest, 0)) + '"><b>' + Math.max(rest, 0) + '\'</b>nghỉ</div>' +
-          (r.back ? '<div class="seg seg-walk" style="' + segW(r.back) + '"><b>' + r.back + '\'</b>' + (nx ? 'về lớp' : 'về') + '</div>' : '') +
+          '<div class="seg seg-walk" style="' + segW(r.go) + '"><b>' + mn(r.go) + '</b>' + tr('đi') + '</div>' +
+          '<div class="seg seg-rest' + (fits ? '' : ' is-bad') + '" style="' + segW(Math.max(rest, 0)) + '"><b>' + mn(Math.max(rest, 0)) + '</b>' + tr('nghỉ') + '</div>' +
+          (r.back ? '<div class="seg seg-walk" style="' + segW(r.back) + '"><b>' + mn(r.back) + '</b>' + tr(nx ? 'về lớp' : 'về') + '</div>' : '') +
         '</div>';
     const timeline = r.walk === 0 ? '' :
       '<dl class="timeline">' +
-        '<dt>' + fmtClock(now) + '</dt><dd>Rời ' + esc(o.short) + '</dd>' +
-        '<dt>' + fmtClock(addMin(now, r.go)) + '</dt><dd>Tới ' + esc(p.short || p.name) + '</dd>' +
-        (r.back ? '<dt>' + fmtClock(addMin(now, T - r.back)) + '</dt><dd>Rời đi để kịp ' + (nx ? 'vào lớp' : 'quay lại') + '</dd>' : '') +
-        '<dt>' + fmtClock(addMin(now, T)) + '</dt><dd>' + (nx ? 'Vào lớp ' : 'Về lại ') + esc(backTo) + ' (hết ' + T + '\')</dd>' +
+        '<dt>' + fmtClock(now) + '</dt><dd>' + tr('Rời {0}', esc(o.short)) + '</dd>' +
+        '<dt>' + fmtClock(addMin(now, r.go)) + '</dt><dd>' + tr('Tới {0}', esc(tr(p.short || p.name))) + '</dd>' +
+        (r.back ? '<dt>' + fmtClock(addMin(now, T - r.back)) + '</dt><dd>' + tr(nx ? 'Rời đi để kịp vào lớp' : 'Rời đi để kịp quay lại') + '</dd>' : '') +
+        '<dt>' + fmtClock(addMin(now, T)) + '</dt><dd>' + tr(nx ? 'Vào lớp {0} (hết {1})' : 'Về lại {0} (hết {1})', esc(backTo), mn(T)) + '</dd>' +
       '</dl>';
     const warn = fits ? '' :
-      '<div class="note is-warn block"><i>' + svg('warn') + '</i><div>Với ' + T + ' phút rảnh, nơi này không đảm bảo nghỉ ≥ ½ thời gian (đi + về ' + r.walk + '\'' +
-        (!r.fits && r.walk <= T / 2 ? ', hoặc không hợp với thời gian ngắn' : '') + ').</div></div>';
+      '<div class="note is-warn block"><i>' + svg('warn') + '</i><div>' + tr(!r.fits && r.walk <= T / 2
+        ? 'Với {0} phút rảnh, nơi này không đảm bảo nghỉ ≥ ½ thời gian (đi + về {1}, hoặc không hợp với thời gian ngắn).'
+        : 'Với {0} phút rảnh, nơi này không đảm bảo nghỉ ≥ ½ thời gian (đi + về {1}).', T, mn(r.walk)) + '</div></div>';
     const closed = r.os.open === false
-      ? '<div class="note is-warn block"><i>' + svg('clock') + '</i><div>' + esc(r.os.text) + '. Xem Plan B bên dưới.</div></div>' : '';
+      ? '<div class="note is-warn block"><i>' + svg('clock') + '</i><div>' + tr('{0}. Xem Plan B bên dưới.', esc(tr(r.os.text))) + '</div></div>' : '';
     return '' +
       '<div class="detail-top">' +
-        '<button type="button" class="back" data-act="back">' + svg('back') + 'Danh sách</button>' +
+        '<button type="button" class="back" data-act="back">' + svg('back') + tr('Danh sách') + '</button>' +
       '</div>' +
       '<div class="hero" style="--c:' + k.color + '">' +
         '<span class="pin">' + svg(k.icon) + '</span>' +
-        '<div><h3>' + esc(p.name) + '</h3><p>' + esc(k.label) + (r.m && !isHere ? ' · cách ' + fmtDist(r.m) + ' (≈ ' + r.go + '\' đi bộ)' : '') + '</p></div>' +
+        '<div><h3>' + esc(tr(p.name)) + '</h3><p>' + (r.m && !isHere ? tr('{0} · cách {1} (≈ {2} đi bộ)', esc(tr(k.label)), fmtDist(r.m), mn(r.go)) : esc(tr(k.label))) + '</p></div>' +
       '</div>' +
       '<div class="tags">' + ratingBadge(p) + tags + '</div>' +
       closed + warn +
       crowdHTML(p) +
-      '<div class="block"><div class="block-title">Thời gian ' + T + ' phút của bạn</div>' + bar + timeline + '</div>' +
-      '<div class="block"><div class="block-title">Giới thiệu</div><p class="desc">' + esc(p.desc || '') + '</p></div>' +
-      (p.tip ? '<div class="note block"><i>' + svg('bulb') + '</i><div>' + esc(p.tip) + '</div></div>' : '') +
+      '<div class="block"><div class="block-title">' + tr('Thời gian {0} phút của bạn', T) + '</div>' + bar + timeline + '</div>' +
+      '<div class="block"><div class="block-title">' + tr('Giới thiệu') + '</div><p class="desc">' + esc(tr(p.desc || '')) + '</p></div>' +
+      (p.tip ? '<div class="note block"><i>' + svg('bulb') + '</i><div>' + esc(tr(p.tip)) + '</div></div>' : '') +
       infoHTML(p, r.inf, r.os) +
       planBHTML(p, r.os) +
       '<div id="routeBox"></div>' +
       reviewsHTML(p) +
       (isHere && r.walk === 0 ? '' :
         '<div class="actions">' +
-          '<button type="button" class="btn btn-primary" data-act="route">' + svg('nav') + 'Chỉ đường</button>' +
-          '<button type="button" class="btn btn-ghost" data-act="focus" aria-label="Xem trên bản đồ" title="Xem trên bản đồ">' + svg('pin') + '</button>' +
+          '<button type="button" class="btn btn-primary" data-act="route">' + svg('nav') + tr('Chỉ đường') + '</button>' +
+          '<button type="button" class="btn btn-ghost" data-act="focus" aria-label="' + tr('Xem trên bản đồ') + '" title="' + tr('Xem trên bản đồ') + '">' + svg('pin') + '</button>' +
         '</div>');
   }
 
@@ -1059,13 +1093,19 @@
     renderRouteBox();
     if (btn) btn.disabled = false;
 
-    els.routeChipMain.innerHTML = svg('route') + '<span><b>' + esc(state.route.name) + '</b> · ' + fmtDist(legs[0].meters) + ' · ' + go + '\' đi bộ</span>';
+    renderRouteChip();
     els.routeChip.hidden = false;
     if (isMobile()) setSheet('peek');
     const all = legs.reduce((a, l) => a.concat(l.coords), []);
     setTimeout(() => fitVisible(L.latLngBounds(all), 18), isMobile() ? 120 : 0);
     rb(rbEl($('#routeBox', els.viewDetail), 'Tuyến đường'), rbEl(els.routeChip, state.route.name), rbMap('Tuyến đi bộ'));
     watchArrival();
+  }
+
+  function renderRouteChip() {
+    const R = state.route;
+    if (!R || R.loading) return;
+    els.routeChipMain.innerHTML = svg('route') + '<span><b>' + esc(tr(R.name)) + '</b> · ' + fmtDist(R.legs[0].meters) + ' · ' + tr('{0} đi bộ', mn(R.go)) + '</span>';
   }
 
   const SRC_LABEL = {
@@ -1076,11 +1116,11 @@
   };
   function stepsHTML(l, k, title, defaultOpen) {
     if (!l.steps || !l.steps.length) return '';
-    return '<details class="steps" data-k="' + k + '"' + (defaultOpen ? ' open' : '') + '><summary>' + title + ' (' + l.steps.length + ' bước)</summary><ol>' +
-      l.steps.map((s) => '<li>' + esc(s.text) +
-        (s.covered ? ' <span class="cov-tag">có mái che</span>' : '') +
-        (s.near ? ' <small>· gần ' + esc(s.near) + '</small>' : '') + '</li>').join('') +
-      '<li>Tới nơi</li></ol></details>';
+    return '<details class="steps" data-k="' + k + '"' + (defaultOpen ? ' open' : '') + '><summary>' + tr('{0} ({1} bước)', tr(title), l.steps.length) + '</summary><ol>' +
+      l.steps.map((s) => '<li>' + esc(tr(s.text)) +
+        (s.covered ? ' <span class="cov-tag">' + tr('có mái che') + '</span>' : '') +
+        (s.near ? ' <small>' + tr('· gần {0}', esc(tr(s.near))) + '</small>' : '') + '</li>').join('') +
+      '<li>' + tr('Tới nơi') + '</li></ol></details>';
   }
   function renderRouteBox() {
     const box = $('#routeBox', els.viewDetail);
@@ -1088,7 +1128,7 @@
     const R = state.route;
     if (!R || (state.selected && R.id !== state.selected)) { box.innerHTML = ''; return; }
     if (R.loading) {
-      box.innerHTML = '<div class="route-box"><h4>' + svg('route') + 'Đang tìm đường đi bộ…</h4><div class="skeleton" style="width:60%;margin-top:8px"></div></div>';
+      box.innerHTML = '<div class="route-box"><h4>' + svg('route') + tr('Đang tìm đường đi bộ…') + '</h4><div class="skeleton" style="width:60%;margin-top:8px"></div></div>';
       return;
     }
     const T = state.T, total = R.go + R.back, rest = T - total, ok = total <= T / 2;
@@ -1097,17 +1137,17 @@
     const covM = Math.round((l0.coveredMeters || 0) + (l1 ? l1.coveredMeters || 0 : 0));
     box.innerHTML =
       '<div class="route-box">' +
-        '<h4>' + svg('route') + SRC_LABEL[l0.src] + '</h4>' +
-        '<div class="route-big">Tổng ' + total + ' phút đi bộ <small>· chặng đi ' + fmtDist(l0.meters) + ' (' + R.go + '\')</small></div>' +
-        (l1 ? '<div class="route-leg">' + svg('flag') + 'Chặng về lớp ' + esc(nx ? nx.label : '') + ': ' + fmtDist(l1.meters) + ' · ' + R.back + ' phút</div>' : '') +
-        (covM >= 20 ? '<div class="route-leg">' + svg('shield') + 'Có ~' + fmtDist(covM) + ' đoạn đi dưới mái che</div>' : '') +
+        '<h4>' + svg('route') + tr(SRC_LABEL[l0.src]) + '</h4>' +
+        '<div class="route-big">' + tr('Tổng {0} phút đi bộ', total) + ' <small>' + tr('· chặng đi {0} ({1})', fmtDist(l0.meters), mn(R.go)) + '</small></div>' +
+        (l1 ? '<div class="route-leg">' + svg('flag') + tr('Chặng về lớp {0}: {1} · {2} phút', esc(nx ? nx.label : ''), fmtDist(l1.meters), R.back) + '</div>' : '') +
+        (covM >= 20 ? '<div class="route-leg">' + svg('shield') + tr('Có ~{0} đoạn đi dưới mái che', fmtDist(covM)) + '</div>' : '') +
         stepsHTML(l0, 'go', 'Các bước đi chính', true) +
         (l1 ? stepsHTML(l1, 'back', 'Đường tới lớp tiếp theo', false) : '') +
         '<div class="note ' + (ok ? 'is-ok' : 'is-warn') + '"><i>' + svg(ok ? 'check' : 'warn') + '</i><div>' +
-          (ok ? 'Đi + về ' + total + '\' — bạn vẫn nghỉ được ' + rest + '\' (≥ ½ thời gian).'
-              : 'Theo tuyến thực tế, đi + về mất ' + total + '\' — chỉ còn nghỉ ' + Math.max(rest, 0) + '\' (< ½ thời gian). Cân nhắc chọn nơi gần hơn.') +
+          (ok ? tr('Đi + về {0} — bạn vẫn nghỉ được {1} (≥ ½ thời gian).', mn(total), mn(rest))
+              : tr('Theo tuyến thực tế, đi + về mất {0} — chỉ còn nghỉ {1} (< ½ thời gian). Cân nhắc chọn nơi gần hơn.', mn(total), mn(Math.max(rest, 0)))) +
         '</div></div>' +
-        '<div style="margin-top:10px"><button type="button" class="btn btn-ghost btn-sm" data-act="clear-route">' + svg('x') + 'Xóa chỉ đường</button></div>' +
+        '<div style="margin-top:10px"><button type="button" class="btn btn-ghost btn-sm" data-act="clear-route">' + svg('x') + tr('Xóa chỉ đường') + '</button></div>' +
       '</div>';
   }
 
@@ -1148,9 +1188,9 @@
     const p = placeById.get(id);
     if (!p) return;
     els.ask.innerHTML =
-      '<div class="ask-txt"><b>Bạn đã tới ' + esc(p.short || p.name) + '?</b><span>Chỗ này giờ đông không?</span></div>' +
-      '<div class="ask-btns">' + [1, 2, 3].map((l) => '<button type="button" class="chip lv-' + l + '" data-level="' + l + '">' + CROWD_LABEL[l] + '</button>').join('') +
-      '<button type="button" class="ask-x" data-level="0" aria-label="Đóng">' + svg('x') + '</button></div>';
+      '<div class="ask-txt"><b>' + tr('Bạn đã tới {0}?', esc(tr(p.short || p.name))) + '</b><span>' + tr('Chỗ này giờ đông không?') + '</span></div>' +
+      '<div class="ask-btns">' + [1, 2, 3].map((l) => '<button type="button" class="chip lv-' + l + '" data-level="' + l + '">' + crowdL(l) + '</button>').join('') +
+      '<button type="button" class="ask-x" data-level="0" aria-label="' + tr('Đóng') + '">' + svg('x') + '</button></div>';
     els.ask.dataset.id = id;
     els.ask.hidden = false;
   }
@@ -1165,7 +1205,7 @@
   async function sendCrowd(id, level) {
     try {
       await RV.reportCrowd(id, level);
-      toast('Cảm ơn bạn! Đã báo “' + CROWD_LABEL[level] + '” cho mọi người.');
+      toast(tr('Cảm ơn bạn! Đã báo “{0}” cho mọi người.', crowdL(level)));
     } catch (e) { toast(e.message, 4000); }
   }
 
@@ -1190,8 +1230,8 @@
   els.modal.addEventListener('click', (e) => { if (e.target.closest('[data-act="close"]')) closeModal(); });
 
   function openPhoto(src) {
-    openModal('<img class="lightbox-img" src="' + esc(src) + '" alt="Ảnh đánh giá">' +
-      '<button type="button" class="lightbox-x" data-act="close" aria-label="Đóng">' + svg('x') + '</button>', 'is-photo');
+    openModal('<img class="lightbox-img" src="' + esc(src) + '" alt="' + tr('Ảnh đánh giá') + '">' +
+      '<button type="button" class="lightbox-x" data-act="close" aria-label="' + tr('Đóng') + '">' + svg('x') + '</button>', 'is-photo');
   }
 
   function openReviewForm(placeId) {
@@ -1202,30 +1242,30 @@
     const f = { rating: 0, tags: new Set(), crowd: null, file: null, url: null, busy: false };
     openModal(
       '<form class="rv-form" novalidate>' +
-        '<div class="rv-form-head"><h3>Đánh giá ' + esc(p.short || p.name) + '</h3>' +
-          '<button type="button" class="icon-btn ghost" data-act="close" aria-label="Đóng">' + svg('x') + '</button></div>' +
-        '<div class="star-pick" role="radiogroup" aria-label="Số sao">' +
-          [1, 2, 3, 4, 5].map((i) => '<button type="button" role="radio" aria-checked="false" data-star="' + i + '" aria-label="' + i + ' sao">★</button>').join('') +
-          '<span class="star-txt">Chạm để chấm điểm</span></div>' +
-        '<div class="form-label">Lúc này ở đây thế nào?</div>' +
-        '<div class="chips" data-group="crowd">' + [1, 2, 3].map((l) => '<button type="button" class="chip lv-' + l + '" data-crowd="' + l + '">' + CROWD_LABEL[l] + '</button>').join('') + '</div>' +
-        '<div class="form-label">Điểm nổi bật</div>' +
-        '<div class="chips" data-group="tags">' + RV.TAGS.map((t) => '<button type="button" class="chip" data-tag="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' +
-        '<div class="form-label">Nhận xét <small>(không bắt buộc)</small></div>' +
-        '<textarea class="ta" maxlength="' + RV.MAX_COMMENT + '" rows="3" placeholder="Chỗ ngồi, ổ điện, giá, có hợp để chợp mắt không…"></textarea>' +
+        '<div class="rv-form-head"><h3>' + tr('Đánh giá {0}', esc(tr(p.short || p.name))) + '</h3>' +
+          '<button type="button" class="icon-btn ghost" data-act="close" aria-label="' + tr('Đóng') + '">' + svg('x') + '</button></div>' +
+        '<div class="star-pick" role="radiogroup" aria-label="' + tr('Số sao') + '">' +
+          [1, 2, 3, 4, 5].map((i) => '<button type="button" role="radio" aria-checked="false" data-star="' + i + '" aria-label="' + tr('{0} sao', i) + '">★</button>').join('') +
+          '<span class="star-txt">' + tr('Chạm để chấm điểm') + '</span></div>' +
+        '<div class="form-label">' + tr('Lúc này ở đây thế nào?') + '</div>' +
+        '<div class="chips" data-group="crowd">' + [1, 2, 3].map((l) => '<button type="button" class="chip lv-' + l + '" data-crowd="' + l + '">' + crowdL(l) + '</button>').join('') + '</div>' +
+        '<div class="form-label">' + tr('Điểm nổi bật') + '</div>' +
+        '<div class="chips" data-group="tags">' + RV.TAGS.map((x) => '<button type="button" class="chip" data-tag="' + esc(x) + '">' + esc(tr(x)) + '</button>').join('') + '</div>' +
+        '<div class="form-label">' + tr('Nhận xét') + ' <small>' + tr('(không bắt buộc)') + '</small></div>' +
+        '<textarea class="ta" maxlength="' + RV.MAX_COMMENT + '" rows="3" placeholder="' + tr('Chỗ ngồi, ổ điện, giá, có hợp để chợp mắt không…') + '"></textarea>' +
         '<div class="ta-count"><span>0</span>/' + RV.MAX_COMMENT + '</div>' +
         '<div class="photo-pick">' +
-          '<label class="btn btn-ghost btn-sm">' + svg('camera') + '<span>Chụp ảnh</span><input type="file" accept="image/*" capture="environment" data-pick="cam" hidden></label>' +
-          '<label class="btn btn-ghost btn-sm">' + svg('camera') + '<span>Chọn ảnh</span><input type="file" accept="image/*" data-pick="gal" hidden></label>' +
-          '<div class="photo-prev" hidden><img alt="Ảnh xem trước"><span class="photo-meta"></span><button type="button" class="photo-x" aria-label="Bỏ ảnh">' + svg('x') + '</button></div>' +
+          '<label class="btn btn-ghost btn-sm">' + svg('camera') + '<span>' + tr('Chụp ảnh') + '</span><input type="file" accept="image/*" capture="environment" data-pick="cam" hidden></label>' +
+          '<label class="btn btn-ghost btn-sm">' + svg('camera') + '<span>' + tr('Chọn ảnh') + '</span><input type="file" accept="image/*" data-pick="gal" hidden></label>' +
+          '<div class="photo-prev" hidden><img alt="' + tr('Ảnh xem trước') + '"><span class="photo-meta"></span><button type="button" class="photo-x" aria-label="' + tr('Bỏ ảnh') + '">' + svg('x') + '</button></div>' +
         '</div>' +
         '<div class="progress" hidden><span></span></div>' +
         '<p class="form-err" hidden></p>' +
         '<div class="form-actions">' +
-          '<button type="button" class="btn btn-ghost" data-act="close">Hủy</button>' +
-          '<button type="submit" class="btn btn-primary" disabled>Đăng</button>' +
+          '<button type="button" class="btn btn-ghost" data-act="close">' + tr('Hủy') + '</button>' +
+          '<button type="submit" class="btn btn-primary" disabled>' + tr('Đăng') + '</button>' +
         '</div>' +
-        '<p class="form-foot">Đăng ẩn danh. ' + (RV.mode === 'local' ? 'Bản chạy thử: đánh giá chỉ lưu trên máy này.' : 'Mọi người sẽ thấy đánh giá này.') + '</p>' +
+        '<p class="form-foot">' + tr(RV.mode === 'local' ? 'Đăng ẩn danh. Bản chạy thử: đánh giá chỉ lưu trên máy này.' : 'Đăng ẩn danh. Mọi người sẽ thấy đánh giá này.') + '</p>' +
       '</form>', 'is-form', () => { if (f.url) URL.revokeObjectURL(f.url); });
 
     const form = $('.rv-form', els.modalCard);
@@ -1234,14 +1274,14 @@
     const prog = $('.progress', form), bar = $('.progress span', form);
     const prev = $('.photo-prev', form), img = $('img', prev), meta = $('.photo-meta', prev), inputs = $$('input[type="file"]', form);
     const STAR_TXT = ['', 'Tệ', 'Chưa ổn', 'Tạm được', 'Tốt', 'Rất tốt'];
-    const showErr = (m) => { err.textContent = m || ''; err.hidden = !m; };
+    const showErr = (m) => { err.textContent = tr(m || ''); err.hidden = !m; };
     const sync = () => {
       $$('[data-star]', form).forEach((b) => {
         const on = Number(b.dataset.star) <= f.rating;
         b.classList.toggle('is-on', on);
         b.setAttribute('aria-checked', String(Number(b.dataset.star) === f.rating));
       });
-      $('.star-txt', form).textContent = f.rating ? STAR_TXT[f.rating] : 'Chạm để chấm điểm';
+      $('.star-txt', form).textContent = tr(f.rating ? STAR_TXT[f.rating] : 'Chạm để chấm điểm');
       $$('[data-crowd]', form).forEach((b) => b.classList.toggle('is-on', Number(b.dataset.crowd) === f.crowd));
       $$('[data-tag]', form).forEach((b) => b.classList.toggle('is-on', f.tags.has(b.dataset.tag)));
       submit.disabled = !f.rating || f.busy;
@@ -1266,7 +1306,7 @@
       if (f.url) URL.revokeObjectURL(f.url);
       f.url = URL.createObjectURL(file);
       img.src = f.url;
-      meta.textContent = 'Đang nén…';
+      meta.textContent = tr('Đang nén…');
       prev.hidden = false;
       showErr('');
       try {
@@ -1283,7 +1323,7 @@
       $$('button, textarea, input', form).forEach((x) => { if (!x.matches('[data-act="close"]')) x.disabled = true; });
       prog.hidden = !f.file;
       bar.style.width = '5%';
-      submit.textContent = 'Đang đăng…';
+      submit.textContent = tr('Đang đăng…');
       try {
         await RV.addReview({ placeId, rating: f.rating, tags: Array.from(f.tags), comment: ta.value, crowd: f.crowd, photo: f.file },
           (x) => { bar.style.width = Math.round(x * 100) + '%'; });
@@ -1294,7 +1334,7 @@
       } catch (ex) {
         f.busy = false;
         $$('button, textarea, input', form).forEach((x) => { x.disabled = false; });
-        submit.textContent = 'Đăng';
+        submit.textContent = tr('Đăng');
         prog.hidden = true;
         showErr(ex.message || 'Không đăng được, thử lại nhé.');
         sync();
@@ -1309,28 +1349,65 @@
     const h = els.scroll.offsetTop + els.fNeeds.offsetTop + els.fNeeds.offsetHeight + 4;
     if (h > 100) sheet.peekH = h;
   }
-  function applySheet() {
-    const root = document.documentElement;
+  /* Kéo / đổi nấc bảng trên điện thoại chỉ dùng `translate` (GPU lo), không đổi chiều cao từng khung hình:
+   * chiều cao và --sheet-h chỉ đặt 1 lần khi đổi nấc, vì mỗi lần đổi là trình duyệt phải tính lại cả trang. */
+  const SHEET_ANIM = { duration: 380, easing: 'cubic-bezier(.2, .8, .2, 1)' };
+  const followers = [els.mapCtrl, els.toast, els.ask, $('.leaflet-bottom.leaflet-right', els.map)];   // các phần nằm ngay trên bảng
+  let sheetVar = 0, sheetAnims = [];
+  const yOf = (px) => '0 ' + px + 'px';
+  const visibleSheetH = () => innerHeight - els.panel.getBoundingClientRect().top;
+  function stopSheetAnims() {
+    sheetAnims.forEach((a) => a.cancel());
+    sheetAnims = [];
+  }
+  function setSheetVar(h) {
+    sheetVar = h;
+    document.documentElement.style.setProperty('--sheet-h', h + 'px');
+  }
+  function slide(el, from, to) {
+    if (Math.abs(from - to) < 1) return null;
+    const a = el.animate([{ translate: yOf(from) }, { translate: yOf(to) }], SHEET_ANIM);
+    sheetAnims.push(a);
+    return a;
+  }
+  function applySheet(animate) {
+    const ps = els.panel.style;
     if (!isMobile()) {
-      els.panel.style.height = '';
-      root.style.setProperty('--sheet-h', '0px');
+      stopSheetAnims();
+      ps.height = ps.translate = '';
+      followers.forEach((el) => { el.style.translate = ''; });
+      setSheetVar(0);
       return;
     }
     const h = panelMin ? 0 : sheetHeights()[sheet.state];
-    if (!panelMin) els.panel.style.height = h + 'px';
-    root.style.setProperty('--sheet-h', h + 'px');
+    const move = animate && !reduceMotion;
+    // vị trí đang thấy trên màn hình (kể cả khi đang kéo hoặc đang trượt dở)
+    const from = move ? visibleSheetH() : h;
+    const fromF = move ? sheetVar - (parseFloat(getComputedStyle(els.mapCtrl).translate.split(' ')[1]) || 0) : h;
+    stopSheetAnims();
+    setSheetVar(h);
+    followers.forEach((el) => { el.style.translate = ''; slide(el, h - fromF, 0); });
+    if (panelMin) return;                // bảng mờ đi tại chỗ (xem .panel.is-min)
+    const H = Math.max(h, from);
+    ps.height = H + 'px';
+    ps.translate = '';
+    const a = slide(els.panel, H - from, H - h);
+    if (H === h) return;
+    if (!a) { ps.height = h + 'px'; return; }
+    ps.translate = yOf(H - h);           // giữ đúng chỗ tới khi trượt xong rồi mới thu chiều cao
+    a.onfinish = () => { ps.height = h + 'px'; ps.translate = ''; };
   }
   function setSheet(s) {
     sheet.state = s;
     els.panel.dataset.sheet = s;
     if (s === 'peek') els.scroll.scrollTop = 0;
-    applySheet();
+    applySheet(true);
   }
   function minimizePanel() {
     panelMin = true;
     els.panel.classList.add('is-min');
     els.fab.hidden = false;
-    applySheet();
+    applySheet(true);
     rb(rbEl(els.fab, 'Tìm chỗ nghỉ'));
   }
   function restorePanel() {
@@ -1338,7 +1415,7 @@
     els.panel.classList.remove('is-min');
     els.fab.hidden = true;
     if (isMobile() && sheet.state === 'peek' && state.selected) sheet.state = 'half';
-    applySheet();
+    applySheet(true);
     rbWaves(rbPanelWaves());
   }
   function userSetSheet(s) {
@@ -1351,26 +1428,39 @@
   function dragStart(e) {
     if (!isMobile() || e.button > 0) return;
     if (e.target.closest('button:not(.sheet-grip), input, select, a')) return;
-    drag = { y0: e.clientY, h0: els.panel.getBoundingClientRect().height, t0: performance.now(), moved: false };
-    els.panel.classList.add('is-dragging');
+    const h = visibleSheetH();
+    drag = { y0: e.clientY, y: e.clientY, h0: h, h, t0: performance.now(), moved: false, raf: 0 };
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) { /* bỏ qua */ }
+  }
+  function dragPaint() {
+    drag.raf = 0;
+    const max = innerHeight - 40;
+    if (!drag.moved) {
+      drag.moved = true;
+      stopSheetAnims();
+      els.panel.classList.add('is-dragging');
+      els.panel.style.height = max + 'px';
+    }
+    els.panel.style.translate = yOf(max - drag.h);
+    followers.forEach((el) => { el.style.translate = yOf(sheetVar - drag.h); });
   }
   function dragMove(e) {
     if (!drag) return;
-    const dy = e.clientY - drag.y0;
-    if (Math.abs(dy) > 5) drag.moved = true;
-    const h = clamp(drag.h0 - dy, 60, innerHeight - 40);
-    els.panel.style.height = h + 'px';
-    document.documentElement.style.setProperty('--sheet-h', h + 'px');
+    drag.y = e.clientY;
+    const dy = drag.y - drag.y0;
+    if (!drag.moved && Math.abs(dy) <= 5) return;
+    drag.h = clamp(drag.h0 - dy, 60, innerHeight - 40);
+    if (!drag.raf) drag.raf = requestAnimationFrame(dragPaint);     // tối đa 1 lần vẽ mỗi khung hình
   }
   function dragEnd(e) {
     if (!drag) return;
+    if (drag.raf) { cancelAnimationFrame(drag.raf); dragPaint(); }
     const d = drag;
     drag = null;
     els.panel.classList.remove('is-dragging');
     const order = ['peek', 'half', 'full'];
     if (!d.moved) { userSetSheet(order[(order.indexOf(sheet.state) + 1) % 3]); return; }
-    const dy = e.clientY - d.y0;
+    const dy = (e.type === 'pointercancel' ? d.y : e.clientY) - d.y0;
     const v = dy / Math.max(1, performance.now() - d.t0);
     const H = sheetHeights(), h = d.h0 - dy;
     const hs = order.map((s) => H[s]);
@@ -1413,30 +1503,19 @@
     for (const p of cands) { const d = distM({ lat, lng }, p); if (d < bd) { bd = d; best = p; } }
     return best;
   }
-  function setCustomOrigin(lat, lng, src, quiet) {
+  function setCustomOrigin(lat, lng, src) {
     const far = distM({ lat, lng }, D.center);
     if (far > 3000) {
-      toast('Bạn đang cách Bách Khoa ' + fmtDist(far) + ' — ngoài phạm vi, tạm dùng ' + getOrigin().short + '.', 4500);
+      toast(tr('Bạn đang cách Bách Khoa {0} — ngoài phạm vi, tạm dùng {1}.', fmtDist(far), getOrigin().short), 4500);
       return false;
     }
     const near = nearestNamed(lat, lng);
-    const base = src === 'gps' ? 'Vị trí hiện tại' : 'Điểm đã chọn';
-    state.custom = {
-      lat, lng,
-      label: near ? base + ' · gần ' + (near.short || near.name) : base,
-      short: near ? 'gần ' + (near.short || near.name) : (src === 'gps' ? 'vị trí hiện tại' : 'điểm đã chọn'),
-    };
+    state.custom = { lat, lng, src, near: near ? near.short || near.name : '' };
     state.gps = src === 'gps';
     state.originId = 'custom';
     buildOriginSelect();
-    if (quiet) {
-      clearRoute();
-      render(true);
-      panToVisible([lat, lng], Math.max(map.getZoom(), 17), mapShown ? undefined : false);
-    } else {
-      onChange('origin');
-      panToVisible([lat, lng], Math.max(map.getZoom(), 17));
-    }
+    onChange('origin');
+    panToVisible([lat, lng], Math.max(map.getZoom(), 17));
     return true;
   }
 
@@ -1445,13 +1524,14 @@
     toast('Đang xác định vị trí của bạn…', 8000);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        if (setCustomOrigin(pos.coords.latitude, pos.coords.longitude, 'gps', !introDone)) {
-          toast('Đã dùng vị trí hiện tại của bạn (' + state.custom.short + ').');
+        if (setCustomOrigin(pos.coords.latitude, pos.coords.longitude, 'gps')) {
+          toast(tr('Đã dùng vị trí hiện tại của bạn ({0}).', customShort()));
         }
       },
       (err) => {
-        const using = 'đang dùng ' + getOrigin().short + '. Bạn có thể chọn tòa trong danh sách hoặc chạm bản đồ.';
-        toast(err.code === 1 ? 'Chưa được phép truy cập vị trí — ' + using : 'Không lấy được vị trí — ' + using, 5000);
+        toast(tr(err.code === 1
+          ? 'Chưa được phép truy cập vị trí — đang dùng {0}. Bạn có thể chọn tòa trong danh sách hoặc chạm bản đồ.'
+          : 'Không lấy được vị trí — đang dùng {0}. Bạn có thể chọn tòa trong danh sách hoặc chạm bản đồ.', getOrigin().short), 5000);
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
     );
@@ -1459,11 +1539,11 @@
 
   function buildOriginSelect() {
     let html = '';
-    if (state.custom) html += '<optgroup label="Vị trí tùy chọn"><option value="custom">' + esc(state.custom.label) + '</option></optgroup>';
+    if (state.custom) html += '<optgroup label="' + tr('Vị trí tùy chọn') + '"><option value="custom">' + esc(customLabel()) + '</option></optgroup>';
     for (const g of D.originGroups) {
-      html += '<optgroup label="' + esc(g.label) + '">' + g.ids.map((id) => {
+      html += '<optgroup label="' + esc(tr(g.label)) + '">' + g.ids.map((id) => {
         const p = placeById.get(id) || dormById.get(id);
-        return p ? '<option value="' + esc(id) + '">' + esc(p.name) + '</option>' : '';
+        return p ? '<option value="' + esc(id) + '">' + esc(tr(p.name)) + '</option>' : '';
       }).join('') + '</optgroup>';
     }
     els.where.innerHTML = html;
@@ -1473,14 +1553,14 @@
   const NEXT_GROUPS = D.originGroups.filter((g) => !g.ids.some((id) => dormById.has(id)));
   const NEXT_IDS = NEXT_GROUPS.flatMap((g) => g.ids).filter((id) => placeById.has(id));
   function buildNextSelect() {
-    els.next.innerHTML = '<option value="">Quay lại chỗ cũ</option>' + NEXT_GROUPS.map((g) =>
-      '<optgroup label="' + esc(g.label) + '">' + g.ids.filter((id) => placeById.has(id)).map((id) =>
-        '<option value="' + esc(id) + '">' + esc(placeById.get(id).name) + '</option>').join('') + '</optgroup>').join('');
+    els.next.innerHTML = '<option value="">' + tr('Quay lại chỗ cũ') + '</option>' + NEXT_GROUPS.map((g) =>
+      '<optgroup label="' + esc(tr(g.label)) + '">' + g.ids.filter((id) => placeById.has(id)).map((id) =>
+        '<option value="' + esc(id) + '">' + esc(tr(placeById.get(id).name)) + '</option>').join('') + '</optgroup>').join('');
     els.next.value = state.nextId;
     els.room.value = state.room;
     els.nextHint.textContent = state.nextId
-      ? 'Đã tính cả đường từ chỗ nghỉ tới lớp ' + getNext().label + '.'
-      : 'Chọn tòa của tiết sau để tính cả đường về lớp. Hoặc gõ phòng, vd D9-301.';
+      ? tr('Đã tính cả đường từ chỗ nghỉ tới lớp {0}.', getNext().label)
+      : tr('Chọn tòa của tiết sau để tính cả đường về lớp. Hoặc gõ phòng, vd D9-301.');
   }
   /** gõ "D9-301", "D9 301" hoặc "D9301" → tự chọn tòa D9 */
   function detectBuilding(txt) {
@@ -1575,8 +1655,8 @@
       const b = detectBuilding(state.room);
       if (b && b !== state.nextId) { state.nextId = b; els.next.value = b; }
       els.nextHint.textContent = state.nextId
-        ? 'Đã tính cả đường từ chỗ nghỉ tới lớp ' + getNext().label + '.'
-        : 'Chưa nhận ra tòa — chọn tòa trong danh sách bên cạnh.';
+        ? tr('Đã tính cả đường từ chỗ nghỉ tới lớp {0}.', getNext().label)
+        : tr('Chưa nhận ra tòa — chọn tòa trong danh sách bên cạnh.');
       onChange('origin');
     }, 350);
   });
@@ -1590,7 +1670,7 @@
     els.ktxSel.value = state.ktxId;
     els.ktxWrap.hidden = !state.inKtx;
     onChange('ktx');
-    if (state.inKtx) toast('Đã thêm lựa chọn về phòng KTX ' + dormById.get(state.ktxId).code + ' (nếu đủ thời gian).');
+    if (state.inKtx) toast(tr('Đã thêm lựa chọn về phòng KTX {0} (nếu đủ thời gian).', dormById.get(state.ktxId).code));
   });
   els.ktxSel.addEventListener('change', () => { state.ktxId = els.ktxSel.value; onChange('ktx'); });
 
@@ -1633,12 +1713,20 @@
     const c = e.target.closest('.card');
     if (c) openDetail(c.dataset.id);
   });
+  let hoverId = null;
+  function setHover(id) {
+    if (id === hoverId) return;
+    const old = hoverId && mkEl(hoverId);
+    if (old) old.classList.remove('is-hover');
+    hoverId = id;
+    const el = id && mkEl(id);
+    if (el) el.classList.add('is-hover');
+  }
   els.list.addEventListener('mouseover', (e) => {
     const c = e.target.closest('.card');
-    $$('.mk.is-hover').forEach((m) => m.classList.remove('is-hover'));
-    if (c) { const el = mkEl(c.dataset.id); if (el) el.classList.add('is-hover'); }
+    setHover(c ? c.dataset.id : null);
   });
-  els.list.addEventListener('mouseleave', () => $$('.mk.is-hover').forEach((m) => m.classList.remove('is-hover')));
+  els.list.addEventListener('mouseleave', () => setHover(null));
 
   els.viewDetail.addEventListener('click', async (e) => {
     const a = e.target.closest('[data-act]');
@@ -1657,7 +1745,7 @@
     else if (act === 'more') { state.showAllReviews = true; const r = rowFor(state.selected); if (r) renderDetail(r, true); }
     else if (act === 'photo') openPhoto(a.dataset.src);
     else if (act === 'flag') {
-      if (!confirm('Báo cáo đánh giá này là không phù hợp? Đánh giá có từ ' + RV.HIDE_AT + ' lượt báo cáo sẽ tự ẩn.')) return;
+      if (!confirm(tr('Báo cáo đánh giá này là không phù hợp? Đánh giá có từ {0} lượt báo cáo sẽ tự ẩn.', RV.HIDE_AT))) return;
       try { await RV.flag(a.dataset.id); toast('Đã báo cáo — đánh giá này đã được ẩn với bạn.'); }
       catch (ex) { toast(ex.message || 'Không gửi được báo cáo.', 4000); }
     }
@@ -1683,13 +1771,9 @@
   els.cMe.addEventListener('click', () => { const o = getOrigin(); panToVisible([o.lat, o.lng], 18); rb(rbMap(o.short)); });
   els.cSwarm.addEventListener('click', () => {
     const on = !swarm.enabled;
-    clearTimeout(autoOffT);
-    els.swarm.classList.remove('is-fading');
     swarm.setEnabled(on);
-    fullFx = on;
-    store.set('swarm', on);
     syncSwarmBtn();
-    if (!on) { revealEverything(); revealAllMarkers(false); }
+    if (!on) revealAllMarkers(false);
     else {
       const waves = panelMin ? [[rbEl(els.fab, 'Tìm chỗ nghỉ', { delay: 0 })]] : rbPanelWaves();
       waves[0].push(rbEl(els.mapCtrl, null, { delay: 0 }), rbMap());
@@ -1698,6 +1782,30 @@
     }
     toast(on ? 'Đã bật hiệu ứng Swarm.' : 'Đã tắt hiệu ứng Swarm.');
   });
+
+  /* ── Đổi tiếng Việt / tiếng Nhật ngay tại chỗ (giữ nguyên lựa chọn, tuyến đường, địa điểm đang xem) ── */
+  function syncLangBtn() {
+    const ja = I.lang === 'ja';
+    els.btnLang.textContent = ja ? 'Tiếng Việt' : '日本語';
+    els.btnLang.lang = ja ? 'vi' : 'ja';
+    els.btnLang.title = ja ? 'Chuyển sang tiếng Việt' : '日本語に切り替える';
+  }
+  els.btnLang.addEventListener('click', () => {
+    I.setLang(I.lang === 'ja' ? 'vi' : 'ja');
+    syncLangBtn();
+    els.toast.classList.remove('is-show');
+    buildChoices();
+    buildOriginSelect();
+    buildNextSelect();
+    markersLayer.clearLayers();          // nhãn phút trên marker cũng đổi
+    markers.clear();
+    render(false);
+    renderRouteChip();
+    if (!els.ask.hidden) showAsk(els.ask.dataset.id);
+    measurePeek();
+    applySheet();
+  });
+  syncLangBtn();
 
   els.panel.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') swarm.setDim(true); });
   els.panel.addEventListener('pointerleave', () => swarm.setDim(false));
@@ -1711,7 +1819,7 @@
 
   let toastT = 0;
   function toast(msg, ms) {
-    els.toast.textContent = msg;
+    els.toast.textContent = tr(msg);
     els.toast.classList.add('is-show');
     clearTimeout(toastT);
     toastT = setTimeout(() => els.toast.classList.remove('is-show'), ms || 2800);
@@ -1750,77 +1858,6 @@
   RV.init();
   setInterval(() => { if (!document.hidden) renderList(); }, 60000);   // nhãn "5' trước" luôn đúng
 
-  /* ── Mở màn ────────────────────────────────────────── */
-  let mapShown = false;
-  function revealMap(at, instant) {
-    if (mapShown) return;
-    mapShown = true;
-    if (instant) {
-      els.map.classList.remove('is-unbuilt');
-      map.invalidateSize();
-      return;
-    }
-    const c = at || visibleCenter();
-    els.map.style.setProperty('--rx', c.x + 'px');
-    els.map.style.setProperty('--ry', c.y + 'px');
-    requestAnimationFrame(() => els.map.classList.add('is-built'));
-    setTimeout(() => {
-      els.map.classList.remove('is-unbuilt', 'is-built');
-      map.invalidateSize();
-    }, 1250);
-  }
-  function built(el) { el.classList.remove('is-unbuilt'); }
-  function revealEverything(instant) {
-    revealMap(null, instant);
-    $$('.is-unbuilt').forEach((el) => { if (el !== els.map) built(el); });
-  }
-
-  let introDone = false, introStarted = false, autoOffT = 0;
-  async function intro() {
-    if (introStarted) return;
-    introStarted = true;
-    if (!swarm.enabled) {
-      introDone = true;
-      revealEverything(true);            // không có hiệu ứng: hiện ngay, không chờ
-      revealAllMarkers(true);
-      return;
-    }
-    const failsafe = setTimeout(revealEverything, 6500);
-    const mc = visibleCenter();
-    const mapTasks = [[-20, 8], [0, -16], [20, 8]].map(([dx, dy], k) => ({
-      type: 'point', x: mc.x + dx, y: mc.y + dy, hold: 420, delay: k * 40, onArrive: () => revealMap(mc),
-    }));
-    const childTasks = [els.head, els.fTime, els.fNeeds, els.fWhere, els.fResults].map((el) => ({
-      type: 'box', el, label: el.dataset.build, clipEl: els.panel, delay: 220, onDone: () => built(el),
-    }));
-    await swarm.build([
-      mapTasks.concat([
-        { type: 'box', el: els.panel, label: 'Bảng tìm kiếm', onDone: () => built(els.panel) },
-        { type: 'box', el: els.mapCtrl, label: 'Điều khiển', onDone: () => built(els.mapCtrl) },
-      ]),
-      childTasks,
-    ]);
-    clearTimeout(failsafe);
-    revealEverything();
-    introDone = true;
-    store.set('introSeen', true);
-    setTimeout(async () => {
-      await runNodes(true);
-      if (autoIntro && !fullFx) {
-        // lần đầu trên máy tính: xem xong đoạn mở màn thì bầy con trỏ tự rút đi
-        autoOffT = setTimeout(() => {
-          els.swarm.classList.add('is-fading');
-          autoOffT = setTimeout(() => {
-            swarm.setEnabled(false);
-            els.swarm.classList.remove('is-fading');
-            revealAllMarkers(false);
-            syncSwarmBtn();
-          }, 450);
-        }, 4200);
-      }
-    }, 250);
-  }
-
   // tiện cho việc gỡ lỗi trong DevTools
   window.__nghiDau = { map, state, swarm, render, Reviews: RV, Router };
 
@@ -1836,14 +1873,5 @@
     applySheet();
   }
   panToVisible([D.center.lat, D.center.lng], 17, false);
-  if (swarm.enabled) {
-    requestAnimationFrame(() => setTimeout(intro, 150));
-    // tab mở ở chế độ nền (chưa vẽ khung hình nào): bỏ đoạn mở màn, hiện giao diện ngay
-    setTimeout(() => {
-      if (introStarted) return;
-      if (!fullFx) { swarm.setEnabled(false); syncSwarmBtn(); }
-      intro();
-    }, 1500);
-  } else intro();
   locateOnStart();
 })();

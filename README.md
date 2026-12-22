@@ -145,7 +145,8 @@ python tools/enrich_paths.py     # bổ sung lối đi nội bộ, gắn covered
 
 - Toàn bộ script dùng `defer`, `js/paths.js` tải lười khi bấm "Chỉ đường" lần đầu.
 - Chỉ vẽ marker nằm trong vùng bản đồ đang nhìn (`map.getBounds()`), kéo thanh thời gian debounce **150 ms** và bỏ qua vẽ lại danh sách nếu kết quả không đổi.
-- **Swarm** (`js/swarm.js`): mặc định tắt trên điện thoại; máy tính chỉ chạy mở màn lần đầu; con trỏ rảnh tự ẩn khi bay đè bảng kết quả / chi tiết; giữ nút ✦ để bật lại.
+- **Swarm** (`js/swarm.js`): luôn tắt khi vào app, cả điện thoại lẫn máy tính (kể cả lần trước đã bật); con trỏ rảnh tự ẩn khi bay đè bảng kết quả / chi tiết; giữ nút ✦ để bật trong lần dùng đó.
+- **Bottom sheet**: kéo / đổi nấc chỉ dùng `translate`; chiều cao và `--sheet-h` đặt đúng 1 lần mỗi khi đổi nấc.
 - **Service Worker** (`sw.js`): cache giao diện, dữ liệu khảo sát, đường nội bộ và ô bản đồ đã xem; mất mạng hiện thông báo `"Đang ngoại tuyến"`, ảnh/đánh giá từ máy chủ chỉ tải khi có mạng.
 
 ## Cấu trúc
@@ -162,6 +163,7 @@ js/paths.geojson       bản GeoJSON chuẩn của mạng đường đi bộ (c�
 js/router.js           tìm đường Dijkstra, tuyến kết hợp ngoại tuyến, hướng dẫn từng bước
 js/firebase-config.js  cấu hình Firebase (null = chạy thử)
 js/reviews.js          đánh giá, nén ảnh < 300 KB, mức đông, báo cáo, onSnapshot theo địa điểm
+js/i18n.js             tiếng Việt / tiếng Nhật: từ điển và hàm dịch (nút 日本語 ở đầu bảng)
 js/icons.js            bộ icon SVG
 js/swarm.js            hiệu ứng Swarm
 js/app.js              logic chính: tính kết quả, bản đồ, chi tiết, chỉ đường, đánh giá, bottom sheet

@@ -53,12 +53,15 @@ window.Reviews = (function () {
   const myFlags = new Set(ls.get('myflags', []));
   const seedFlags = ls.get('seedflags', {});   // lưu lượt báo cáo cho review khởi tạo trong chế độ local
 
+  let seedCache = null;                        // dựng lại khi có lượt báo cáo mới (xem changed())
   function getSeeds() {
+    if (seedCache) return seedCache;
     const raw = Array.isArray(window.HUST_SEED_REVIEWS) ? window.HUST_SEED_REVIEWS : [];
-    return raw.map((r) => {
+    seedCache = raw.map((r) => {
       const extra = seedFlags[r.id] || [];
       return Object.assign({}, r, { flags: (r.flags || []).concat(extra) });
     });
+    return seedCache;
   }
 
   /* ── chuyển lỗi mạng / Firebase sang thông báo tiếng Việt dễ hiểu (Task B2, B3) ── */
@@ -184,7 +187,7 @@ window.Reviews = (function () {
     const wait = CROWD_GAP - (Date.now() - mine.t);
     return wait > 0 ? { ok: false, waitMin: Math.ceil(wait / 60000), level: mine.level } : { ok: true };
   }
-  function changed() { sumCache.clear(); emit(); }
+  function changed() { sumCache.clear(); seedCache = null; emit(); }
 
   /* ── chế độ local ── */
   const local = {

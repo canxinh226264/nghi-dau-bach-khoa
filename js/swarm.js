@@ -17,7 +17,7 @@
   const ARROW = 'M3 2v17.2l4.4-4.2 3 6.6 3.1-1.3-2.9-6.4h6.2z';
   const MOUSE_IDLE = 1200;                          // ms chuột đứng yên → vòng tròn
   const TOUCH_IDLE = 2200;                          // ms không chạm → về giữa màn hình
-  // trạng thái "chưa dựng" — giống .is-unbuilt trong style.css (dùng translate/scale riêng để không đè transform của phần tử)
+  // trạng thái "chưa dựng" — (dùng translate/scale riêng để không đè transform của phần tử)
   const UNBUILT = { opacity: 0, filter: 'blur(5px)', translate: '0 8px', scale: '0.985' };
 
   const now = () => performance.now();

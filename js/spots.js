@@ -60,8 +60,13 @@ window.HUST_SPOTS = (function () {
 
   /** "07:00 – 23:00", "07:30 – 11:30, 13:30 – 21:00", "Mở 24/7", "Mở cả ngày"
    *  → { always } | { ranges: [{ from, to }, …] } | null */
+  const hoursCache = new Map();
   function parseHours(s) {
     if (!s) return null;
+    if (!hoursCache.has(s)) hoursCache.set(s, parseHoursRaw(s));
+    return hoursCache.get(s);
+  }
+  function parseHoursRaw(s) {
     if (/24\/7|cả ngày/i.test(s)) return { always: true };
     const ranges = [];
     const re = /(\d{1,2})[:h](\d{2})\s*[–\-—]\s*(\d{1,2})[:h](\d{2})/g;

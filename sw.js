@@ -4,7 +4,7 @@
  *  - Ô bản đồ: lưu những ô đã xem (tối đa ~600 ô) để xem lại khi mất mạng.
  *  - Firebase / chỉ đường OSRM: không lưu (luôn cần mạng).
  */
-const VERSION = 'v5';
+const VERSION = 'v7';
 const APP = 'nghidau-app-' + VERSION;
 const LIB = 'nghidau-lib-' + VERSION;
 const TILES = 'nghidau-tiles';
@@ -12,7 +12,7 @@ const MAX_TILES = 600;
 
 const SHELL = [
   './', 'index.html', 'css/style.css',
-  'js/icons.js', 'js/data.js', 'js/survey.js', 'js/seed-reviews.js', 'js/spots.js', 'js/router.js', 'js/paths.js',
+  'js/i18n.js', 'js/icons.js', 'js/data.js', 'js/survey.js', 'js/seed-reviews.js', 'js/spots.js', 'js/router.js', 'js/paths.js',
   'js/firebase-config.js', 'js/reviews.js', 'js/swarm.js', 'js/app.js',
 ];
 const LIBS = [
@@ -43,18 +43,27 @@ async function trimTiles() {
   for (let i = 0; i < keys.length - MAX_TILES; i++) await c.delete(keys[i]);
 }
 
+// dọn ô cũ một lần sau khi tải xong cả loạt, không phải sau từng ô
+let trimT = 0;
+function trimSoon() {
+  clearTimeout(trimT);
+  trimT = setTimeout(trimTiles, 1500);
+}
+const freshTiles = new Set();   // ô đã cập nhật trong phiên này: không tải lại nữa
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // ô bản đồ OSM: có sẵn thì dùng ngay, đồng thời cập nhật nền
+  // ô bản đồ OSM: có sẵn thì dùng ngay, đồng thời cập nhật nền (mỗi ô 1 lần / phiên)
   if (url.hostname.endsWith('tile.openstreetmap.org')) {
     e.respondWith((async () => {
       const c = await caches.open(TILES);
       const hit = await c.match(req);
+      if (hit && freshTiles.has(req.url)) return hit;
       const net = fetch(req).then((r) => {
-        if (r.ok || r.type === 'opaque') { c.put(req, r.clone()); trimTiles(); }
+        if (r.ok || r.type === 'opaque') { c.put(req, r.clone()); freshTiles.add(req.url); trimSoon(); }
         return r;
       }).catch(() => hit);
       return hit || net;
